@@ -3,7 +3,7 @@
 ## Repo shape / ground rules
 - Git repo (GitHub: `MartiHr/Urban-Digital-Twin-of-Children-s-Playgrounds-in-Sofia`). Currently document-only: no source code yet, so there are no build/test/lint commands — add them here once code lands.
 - Deliverable: an Urban Digital Twin of Sofia playgrounds (university project); the implementation plan is the design reference.
-- Design doc: `docs/D3_Implementation_Plan_Urban_Digital_Twin_revised.docx` (Word). `Цифров двойник на детските площадки в София.docx` (repo root) belongs to the user — don't modify it.
+- Design doc: `docs/D3_Implementation_Plan_Urban_Digital_Twin_revised.docx` (Word). `Цифров двойник на детските площадки в София.docx` (in `docs/`) belongs to the user — don't modify it.
 - `~$*.docx` is a Word owner/lock file (binary), not content; it means the doc is open in Word. Close Word before python-docx saves or they collide.
 - **Do NOT read the .docx for normal questions — parsing it is slow and expensive.** This file is a faithful summary so you normally never need it. Open the .docx only when the task is explicitly to edit/verify it, and say so first.
 
