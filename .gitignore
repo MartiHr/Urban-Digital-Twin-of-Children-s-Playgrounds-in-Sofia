@@ -399,3 +399,40 @@ FodyWeavers.xsd
 
 # JetBrains Rider
 *.sln.iml
+
+# ---------------------------------------------------------------------------
+# Project-specific ignores (Urban Digital Twin of Sofia playgrounds)
+# ---------------------------------------------------------------------------
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+
+# Node / Vite (frontend)
+dist/
+dist-ssr/
+.vite/
+*.local
+
+# Python (ETL)
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+*.egg-info/
+.coverage
+htmlcov/
+
+# Large raw data — keep out of git (OSM extract, rasters)
+data/
+*.osm.pbf
+*.tif
+*.tiff
+
+# OS / editor junk
+.DS_Store
+Thumbs.db
+.idea/
