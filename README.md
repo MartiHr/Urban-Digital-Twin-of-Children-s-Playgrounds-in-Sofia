@@ -2,7 +2,7 @@
 
 Аналитичен (data-driven) дигитален двойник на детските площадки в Столична община: оценка на пешеходна достъпност, симулация на сценарии и обосновани препоръки за нови локации.
 
-> **Статус:** Етап 1 — инфраструктурен скелет: Docker Compose (PostGIS + Valhalla), схема на базата, одит на данните, изтегляне и подготовка на OSM/WorldPop/райони. API и frontend предстоят по етапите по-долу.
+> **Статус:** Етап 2 — базовият ETL работи: заредени са 1839 площадки, 24 района, население по 100 m клетки (WorldPop), 5/10/15-минутни изохрони (Valhalla), таблица `access`, 250 кандидат-локации и базови KPI (`docs/baseline_report.md`). API и frontend предстоят по етапите по-долу.
 
 ## За проекта
 
@@ -34,9 +34,11 @@
 | Оркестрация | Docker Compose |
 | Стандарт | OGC API – Features (Core + GeoJSON) |
 
-## Стартиране (Етап 1)
+## Стартиране
 
 Изисквания: Docker Desktop с Docker Compose v2. Командите се изпълняват от корена на репото.
+
+### Етап 1 — данни и инфраструктура
 
 ```bash
 cp .env.example .env                      # по избор: собствени потребител/парола/портове
@@ -56,6 +58,19 @@ docker compose run --rm etl python etl/audit.py            # одит → docs/a
     -d '{"locations":[{"lat":42.6977,"lon":23.3219}],"costing":"pedestrian","costing_options":{"pedestrian":{"walking_speed":4.5}},"contours":[{"time":5,"color":"ff0000"},{"time":10,"color":"00ff00"},{"time":15,"color":"0000ff"}],"polygons":true}'
   ```
 - Районите са 24-те района на София (admin_level=6 от OSM, `data/processed/districts.geojson`); за реалните данни за площадките — `docs/audit_report.md`.
+
+### Етап 2 — базов ETL
+
+```bash
+docker compose up -d db valhalla
+docker compose run --rm etl python -m etl.pipeline all       # load → isochrones → access → candidates → kpis + verify
+docker compose run --rm etl python -m pytest -q etl/tests    # тестове за нормализация и НСИ референция
+```
+
+- Отделни стъпки: `python -m etl.pipeline <load|isochrones|access|candidates|kpis|verify|all>`. `all` отнема ~3–4 минути (Valhalla изчислява 5517 изохрони за 1839 площадки + 250 кандидата).
+- `load` изчиства и презарежда базовите таблици (идемпотентно); площадките се нормализират (район, собственост, площ, възрастови групи, оборудване), населението е WorldPop 2023 по 100 m клетки (само клетки с население > 0 в границите на районите).
+- Резултат: `docs/baseline_report.md` (базови KPI за града и по райони, сравнение с НСИ 2021, средно време, необслужени територии, кандидати и допускания). Неуспешни Valhalla заявки (ако има) се записват в `data/processed/failures_*.json`.
+- Допускания: пешеходна скорост 4.5 km/h; клетка е обслужена, ако центроидът ѝ е в изохрона ≤ T; кандидатите са ≥200 m от площадка и един от друг, прилепени към пътека, без OSM landuse/natural неподходящи зони; WorldPop е оценка, а не преброяване (виж забележката за районните разлики в доклада).
 
 ## Данни и атрибуция
 
@@ -86,10 +101,11 @@ docker compose run --rm etl python etl/audit.py            # одит → docs/a
 ├── AGENTS.md                    # контекст и насоки за работа
 ├── docs/
 │   ├── D3_Implementation_Plan_Urban_Digital_Twin_revised.docx
-│   └── audit_report.md          # одит на данните за площадките
+│   ├── audit_report.md          # одит на данните за площадките
+│   └── baseline_report.md       # базови KPI, сравнение с НСИ, кандидати
 ├── data/                        # извън git: raw OSM/WorldPop, processed райони
 ├── db/init/001_schema.sql       # PostGIS схема
-├── etl/                         # Python ETL (Dockerfile, audit.py)
+├── etl/                         # Python ETL: pipeline, load, valhalla, access, kpis, audit, tests, reference
 ├── scripts/fetch_data.py        # изтегляне/clip на OSM, WorldPop, райони
 ├── valhalla/entrypoint.sh       # build на tiles + стартиране на Valhalla
 ├── docker-compose.yml           # db, valhalla, etl (profile)
@@ -101,6 +117,7 @@ docker compose run --rm etl python etl/audit.py            # одит → docs/a
 ## Документация
 
 - Пълен план за архитектурата и реализацията: [`docs/D3_Implementation_Plan_Urban_Digital_Twin_revised.docx`](docs/D3_Implementation_Plan_Urban_Digital_Twin_revised.docx)
+- Базови резултати от ETL: [`docs/baseline_report.md`](docs/baseline_report.md)
 - Контекст за разработка (стек, модел на данните, методология, график): [`AGENTS.md`](AGENTS.md)
 
 ## Екип

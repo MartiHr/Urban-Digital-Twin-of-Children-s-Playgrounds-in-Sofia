@@ -30,7 +30,13 @@ CREATE TABLE playground (
     source text NOT NULL,
     source_date date,
     data_origin text NOT NULL DEFAULT 'real',
-    CONSTRAINT playground_data_origin_chk CHECK (data_origin IN ('real', 'derived', 'assumed', 'scenario'))
+    owner text,
+    ownership text,
+    area_m2 double precision,
+    age_groups text[],
+    equipment jsonb,
+    CONSTRAINT playground_data_origin_chk CHECK (data_origin IN ('real', 'derived', 'assumed', 'scenario')),
+    CONSTRAINT playground_area_chk CHECK (area_m2 IS NULL OR area_m2 >= 0)
 );
 
 CREATE INDEX playground_geom_idx ON playground USING GIST (geom);

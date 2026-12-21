@@ -47,6 +47,10 @@ services:
     profiles: ["etl"]
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-twin}:${POSTGRES_PASSWORD:-twin}@db:5432/${POSTGRES_DB:-twin}
+      VALHALLA_URL: http://valhalla:8002
+      ISOCHRONE_WORKERS: ${ISOCHRONE_WORKERS:-6}
+      WALKING_SPEED_KMH: ${WALKING_SPEED_KMH:-4.5}
+      MAX_CANDIDATES: ${MAX_CANDIDATES:-250}
     volumes:
       - ./:/work
     working_dir: /work
