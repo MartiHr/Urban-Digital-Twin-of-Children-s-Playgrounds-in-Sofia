@@ -6,10 +6,10 @@
 
 ## Current snapshot
 
-- **Stage:** Stage 2 (baseline ETL) complete; Stage 1 complete; Stage 3 (API + frontend) not started.
+- **Stage:** Stage 3 (API + frontend) **complete** — REST API, OGC API – Features, Swagger, React/MapLibre frontend and Compose `api` service implemented and verified via HTTP; QGIS manual load check pending. Stages 1–2 complete. Next: Stage 4 (scenarios + recommendations).
 - **Live DB state:** populated baseline (run `docker compose run --rm etl python -m etl.pipeline verify` → OK).
-- **Latest commit:** `5656659` — "Implement Stage 2 baseline ETL pipeline and baseline report".
-- **Runnable now:** `docker compose up -d db valhalla`, ETL pipeline, tests, basic Valhalla `/isochrone`, SQL queries. No API/frontend yet.
+- **Latest commit:** Stage 3 — API, frontend, OGC API – Features (see `git log -1 --oneline`).
+- **Runnable now:** `docker compose up -d --build api` → http://localhost:8080 (UI, Swagger, REST API, OGC API); `python3 scripts/check_api.py` smoke-checks everything. ETL pipeline and tests work as before.
 
 ## Done
 
@@ -31,6 +31,23 @@
 - [x] Tests `etl/tests/test_normalize.py` (6 passing, run with `python -m pytest -q etl/tests`).
 - [x] README/AGENTS updated with Stage 2 commands and results.
 
+### Stage 3 — API + frontend (current)
+- [x] OpenAPI contract frozen in `docs/openapi.yaml` (REST + OGC API – Features, schemas, parameters).
+- [x] ASP.NET Core Web API `.NET 10` (`api/`): `PlaygroundTwin.Api.csproj` (Npgsql 10.0.4, Dapper 2.1.100, Swashbuckle 10.3.1), `Program.cs`, `Contracts.cs`, `RestEndpoints.cs`, `OgcEndpoints.cs`.
+  - [x] REST: `GET /api/health`, `GET /api/kpi` (city + 24 districts, 5/10/15 min, child shares), `GET /api/playgrounds/{id}` (raw + normalized + computed access/criticality/nearest); validation 400/404.
+  - [x] OGC API – Features (Core + GeoJSON + OAS30): landing, conformance, collections (`playgrounds`, `districts`, `underserved-cells`), items with `limit`/`offset`/`bbox` (4- and 6-value GeoJSON form), `self`/`next` links, single feature; CRS84 from EPSG:32635.
+  - [x] Swagger UI + OpenAPI JSON at `/swagger`; serves frontend static files; attribution/data notes in responses.
+- [x] React + TypeScript + Vite + MapLibre GL JS frontend (`frontend/`):
+  - [x] Interactive map with districts and playgrounds loaded from OGC API (`playgrounds` paginated, `districts`); blank background with district fills (no external basemap dependency).
+  - [x] Selected-playground panel: normalized attributes, equipment, computed 5/10/15-min access populations, criticality10, nearest other playground, raw attributes (collapsible).
+  - [x] Underserved-cells layer (OGC `underserved-cells`, 42,793 cells without ≤10-min access).
+  - [x] City KPI summary + district KPI table (5/10/15 min shares; sorted by 10-min share), layer toggles, Bulgarian UI, attribution footer.
+- [x] Multi-stage `api/Dockerfile` (Node 22 Alpine frontend build → .NET SDK 10.0 publish → ASP.NET runtime 10.0 with embedded `wwwroot`); root `.dockerignore` keeps build context tiny.
+- [x] `docker-compose.yml`: `api` service (port 8080, DB connection string, `VALHALLA_URL`, depends_on `db` healthy, restart unless-stopped).
+- [x] Build issues fixed: MapLibre v6 named exports and `MapLayerMouseEvent`; Dapper `age_groups` array materialization (now `array_to_json` + parse); nullable conditional typing in KPI builder; 6-value bbox ordering.
+- [x] Verification: `python3 scripts/check_api.py` passes (health, KPI, detail, validation, OGC counts 1839/24/42793, pagination/next, single items, bbox 4/6, formats, static assets, Swagger). Measured on local Docker: full playgrounds 1839 ~0.23 s, districts 24 ~0.11 s, underserved-cells 42,793 ~5.1 s (11.7 MB), `/api/kpi` ~0.15 s, `/api/playgrounds/1` ~0.32 s.
+- [ ] QGIS manual load of `/ogc/collections/playgrounds/items` — QGIS/GDAL not installed in this environment; HTTP-level OGC validation done, manual check pending.
+
 ### Baseline results (as of `5656659`)
 - Population with access (share of total): **5 min 58.0%**, **10 min 78.3%**, **15 min 87.6%** (children 0–14 shares are almost identical).
 - Mean time to nearest playground for served cells (population-weighted): **7.2 min**.
@@ -39,43 +56,40 @@
 
 ## In progress
 
-- Nothing actively in progress.
+- Nothing active — Stage 3 complete and ready to commit; Stage 4 not started.
 
-## Next — Stage 3 (API + frontend)
+## Next — Stage 4 (scenarios + recommendations)
 
-Goal: reviewable interface; playgrounds/KPIs via REST and OGC API – Features; OGC loads in QGIS.
+Goal: end-to-end demo scenario (add/remove/close + Baseline | Scenario + justified recommendations).
 
-1. [ ] Agree and freeze the OpenAPI contract (endpoints, schemas) before parallel API/frontend work.
-2. [ ] ASP.NET Core Web API (.NET 10, Npgsql + Dapper) in `api/`:
-   - [ ] OGC API – Features (Core + GeoJSON): landing, conformance, collections (`playgrounds`, `districts` with baseline KPIs, `underserved-cells`), items with `limit`, `offset`, `bbox`, `self`/`next` links, single feature; CRS84 output from EPSG:32635.
-   - [ ] REST: `GET /api/playgrounds/{id}`, `GET /api/kpi` (city + districts, 5/10/15 min).
-   - [ ] Swagger/OpenAPI; input validation; serve frontend static files; health check.
-3. [ ] React + TypeScript + Vite + MapLibre GL JS frontend in `frontend/`:
-   - [ ] Interactive map; playground layer loaded from OGC API collection `playgrounds` (bbox/limit).
-   - [ ] Selected-playground panel (static/computed properties).
-   - [ ] Underserved-cells layer (baseline cells without ≤10-min access).
-   - [ ] District KPI panel/table (5/10/15 min).
-4. [ ] Verify OGC collections in QGIS; update `STATUS.md`, `AGENTS.md`, `README.md`; commit.
+1. [ ] Extend `docs/openapi.yaml` with scenario/recommendation endpoints and schemas before parallel work.
+2. [ ] API scenarios module: `POST /api/scenarios/simulate` for `remove`/`close` in SQL over `access` (active = baseline minus affected; no Valhalla) and for `add` via Valhalla `/isochrone` (transform to EPSG:32635, `ST_Contains` cell centroids, active set = baseline + new cells); scenario KPIs, city + district diffs, lost/gained population, new isochrone GeoJSON; optional scenario persistence.
+3. [ ] API recommendations module: candidate ranking over `candidate_access` (ΔPop, ΔTime, Equity; normalized weighted sum, defaults 0.5/0.2/0.3, user-adjustable), greedy selection to N (e.g. 5), explanation text with real numbers + "not field-checked" warning.
+4. [ ] Frontend: scenario controls (add point / remove / close), Baseline | Scenario KPI comparison (city + districts), recommendation list + apply, new isochrone rendering, invalid/scenario states (never overwrite baseline).
+5. [ ] Verify scenario invariants (remove/close does not increase coverage; add does not decrease; remove+restore = baseline), update `STATUS.md`, `AGENTS.md`, `README.md`; commit.
 
 ### Later stages (see `AGENTS.md` for details)
-- **Stage 4:** scenarios (`add`/`remove`/`close`), Valhalla client in API for `add`, Baseline | Scenario comparison, recommendations (`candidate_access`, greedy, weights 0.5/0.2/0.3), scenario/recommendation UI.
 - **Stage 5:** integration, xUnit + pytest, performance/reproducibility measurements, clean-copy start check.
 - **Stage 6:** finalize docs/README, presentation + demo, freeze and tag.
 
 ## Known issues / follow-ups
 
+- **QGIS manual OGC check** pending (QGIS/GDAL not available in the WSL environment); OGC Core/GeoJSON behavior verified over HTTP via `scripts/check_api.py`.
+- **Underserved-cells payload:** 42,793 points ≈ 11.7 MB and ~5 s per request; acceptable now, optimize in Stage 5 if needed (bbox/limit loading or reduced coordinate precision).
+- **Frontend bundle:** MapLibre makes the JS chunk ~1.16 MB pre-gzip (~320 KB gzip); build warns about chunk size; code-splitting optional later.
 - **WorldPop district mismatch vs NSI:** documented in `docs/baseline_report.md`; optional improvement is calibrating cells to NSI district totals (not done; baseline keeps original WorldPop estimate). District KPIs are indicative.
 - **Playground OSM cross-check** (audit follow-up, optional): not done yet; OSM `leisure=playground` not compared.
-- **.NET 10 SDK** needs pinning in the API Dockerfile when Stage 3 starts.
 - **Candidate locations** are analytical only and need a field check; candidate selection currently caps at 250 and rejects unsuitable OSM land use.
 - **Valhalla config:** do not pass `--mjolnir-logging-type stdout` in `valhalla/entrypoint.sh`; it fails. Tiles rebuild marker is `/tiles/.tiles_built`.
-- **Tests:** always run `docker compose run --rm etl python -m pytest -q etl/tests` (`python -m pytest`, not plain `pytest`).
-- **Windows/WSL:** use native `docker` in WSL; `docs/Цифров двойник на детските площадки в София.docx` is user-owned — don't modify it (see AGENTS).
+- **Tests:** always run `docker compose run --rm etl python -m pytest -q etl/tests` (`python -m pytest`, not plain `pytest`); API smoke check is `python3 scripts/check_api.py`.
+- **Windows/WSL:** use native `docker` in WSL; `docs/Цифров двойник на детските площадки в София.docx` is user-owned — don't modify it (see AGENTS). If BuildKit fails resolving `node:22-alpine` with `docker-credential-desktop.exe` exec format error, pre-pull it with `docker pull node:22-alpine` (or use a `DOCKER_CONFIG` without `credsStore`).
 
 ## Quick commands
 
 ```bash
 docker compose up -d db valhalla
+docker compose up -d --build api                             # API + frontend on http://localhost:8080
+python3 scripts/check_api.py                                 # API/OGC/UI smoke checks
 docker compose run --rm etl python scripts/fetch_data.py    # first time only
 docker compose run --rm etl python -m etl.pipeline all      # full baseline ETL (~3-4 min)
 docker compose run --rm etl python -m etl.pipeline verify
@@ -86,9 +100,13 @@ docker compose exec -T db psql -U twin -d twin -c "\dt"
 ## Where things live
 
 - `AGENTS.md` — full project spec, data model, rules, roadmap, verified facts.
+- `docs/openapi.yaml` — Stage 3 OpenAPI contract (REST + OGC).
 - `docs/audit_report.md` — Stage 1 data audit.
 - `docs/baseline_report.md` — Stage 2 KPIs, NSI comparison, candidates, assumptions.
+- `api/` — ASP.NET Core API (`Program.cs`, `Contracts.cs`, `RestEndpoints.cs`, `OgcEndpoints.cs`, `Dockerfile`).
+- `frontend/` — React + TypeScript + Vite + MapLibre frontend (`src/api.ts`, `src/App.tsx`, `src/styles.css`).
 - `etl/` — ETL code (`pipeline.py` entrypoint; `common.py`, `load.py`, `valhalla.py`, `access.py`, `kpis.py`; `tests/`; `reference/`).
 - `db/init/001_schema.sql` — database schema.
 - `valhalla/entrypoint.sh` — tile build/config/server.
 - `scripts/fetch_data.py` — data download/clip.
+- `scripts/check_api.py` — HTTP smoke check for API, OGC, static UI and Swagger.

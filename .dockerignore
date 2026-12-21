@@ -1,0 +1,13 @@
+.git
+.env
+data
+docs
+etl
+scripts
+valhalla
+**/__pycache__
+.pytest_cache
+frontend/node_modules
+frontend/dist
+api/bin
+api/obj

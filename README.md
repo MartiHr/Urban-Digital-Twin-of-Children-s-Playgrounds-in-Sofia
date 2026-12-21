@@ -2,7 +2,7 @@
 
 Аналитичен (data-driven) дигитален двойник на детските площадки в Столична община: оценка на пешеходна достъпност, симулация на сценарии и обосновани препоръки за нови локации.
 
-> **Статус:** Етап 2 — базовият ETL работи: заредени са 1839 площадки, 24 района, население по 100 m клетки (WorldPop), 5/10/15-минутни изохрони (Valhalla), таблица `access`, 250 кандидат-локации и базови KPI (`docs/baseline_report.md`). API и frontend предстоят по етапите по-долу.
+> **Статус:** Етап 3 е завършен — базовият ETL (1839 площадки, 24 района, население по 100 m клетки, изохрони, `access`, 250 кандидата, KPI) плюс ASP.NET Core API (REST + OGC API – Features + Swagger) и React/MapLibre frontend работят на http://localhost:8080. Следва Етап 4 (сценарии и препоръки).
 
 ## За проекта
 
@@ -15,7 +15,7 @@
 3. Кои райони са недостатъчно обслужени?
 4. Какво се променя при даден сценарий и къде нова площадка би дала най-голяма полза?
 
-## Планирана архитектура
+## Архитектура
 
 - **Офлайн фаза (ETL, Python + GeoPandas + rasterio):** одит и почистване на данните, население по 100 m клетки, изохрони чрез Valhalla, таблица `access`, базови KPI, кандидат-локации.
 - **Онлайн фаза (ASP.NET Core API + React):** четене на предварително изчислени резултати от PostgreSQL/PostGIS. Valhalla се извиква само при добавяне на нова площадка в сценарий.
@@ -72,6 +72,20 @@ docker compose run --rm etl python -m pytest -q etl/tests    # тестове з
 - Резултат: `docs/baseline_report.md` (базови KPI за града и по райони, сравнение с НСИ 2021, средно време, необслужени територии, кандидати и допускания). Неуспешни Valhalla заявки (ако има) се записват в `data/processed/failures_*.json`.
 - Допускания: пешеходна скорост 4.5 km/h; клетка е обслужена, ако центроидът ѝ е в изохрона ≤ T; кандидатите са ≥200 m от площадка и един от друг, прилепени към пътека, без OSM landuse/natural неподходящи зони; WorldPop е оценка, а не преброяване (виж забележката за районните разлики в доклада).
 
+### Етап 3 — API и frontend
+
+```bash
+docker compose up -d --build api          # API + UI на http://localhost:8080
+python3 scripts/check_api.py              # димни проверки на REST, OGC, статични файлове и Swagger
+```
+
+- **UI:** http://localhost:8080 (интерактивна карта с площадки и райони от OGC API, панел на избрана площадка, слой необслужени клетки ≤10 мин, градски и районни KPI за 5/10/15 мин, превключване на слоеве).
+- **Swagger:** http://localhost:8080/swagger (договор: `docs/openapi.yaml`).
+- **REST API:** `GET /api/health`, `GET /api/kpi` (град + 24 района, 5/10/15 мин, дялове за деца 0–14), `GET /api/playgrounds/{id}` (сурови + нормализирани атрибути, достъп 5/10/15 мин, критичност при 10 мин, разстояние до най-близката друга площадка).
+- **OGC API – Features (Core + GeoJSON):** `/ogc` (landing), `/ogc/conformance`, `/ogc/collections`, `/ogc/collections/{id}` и `/ogc/collections/{id}/items` за колекциите `playgrounds` (1839), `districts` (24, с базови KPI) и `underserved-cells` (42 793 клетки без достъп ≤10 мин); параметри `limit` (1–50000, по подразбиране 100), `offset`, `bbox` (4 или 6 числа в CRS84), `f`; `self`/`next` връзки и единичен feature. CRS84 на изхода от EPSG:32635.
+- **Архитектура:** multi-stage `api/Dockerfile` (Node 22 за frontend build → .NET SDK 10.0 → ASP.NET runtime 10.0); API сервира вградения `wwwroot`, без CORS; `api` зависи от здрав `db`; порт 8080 публичен.
+- **Проверки:** `scripts/check_api.py` минава успешно (здраве, KPI, детайл, 400/404, бройки 1839/24/42793, пагинация, `bbox` 4/6, формати, статични файлове, Swagger). Ръчна проверка на OGC в QGIS остава за следващо потвърждение (QGIS не е наличен в средата).
+
 ## Данни и атрибуция
 
 | Източник | Роля | Лиценз |
@@ -102,16 +116,18 @@ docker compose run --rm etl python -m pytest -q etl/tests    # тестове з
 ├── STATUS.md                    # актуален статус на разработката (какво е готово / следва)
 ├── docs/
 │   ├── D3_Implementation_Plan_Urban_Digital_Twin_revised.docx
+│   ├── openapi.yaml             # договор REST + OGC API – Features
 │   ├── audit_report.md          # одит на данните за площадките
 │   └── baseline_report.md       # базови KPI, сравнение с НСИ, кандидати
 ├── data/                        # извън git: raw OSM/WorldPop, processed райони
 ├── db/init/001_schema.sql       # PostGIS схема
 ├── etl/                         # Python ETL: pipeline, load, valhalla, access, kpis, audit, tests, reference
 ├── scripts/fetch_data.py        # изтегляне/clip на OSM, WorldPop, райони
+├── scripts/check_api.py         # HTTP димни проверки на API/OGC/UI
 ├── valhalla/entrypoint.sh       # build на tiles + стартиране на Valhalla
-├── docker-compose.yml           # db, valhalla, etl (profile)
-├── api/                         # предстои (ASP.NET Core)
-├── frontend/                    # предстои (React + MapLibre)
+├── docker-compose.yml           # db, valhalla, api, etl (profile)
+├── api/                         # ASP.NET Core API + Dockerfile (REST, OGC, Swagger)
+├── frontend/                    # React + TypeScript + Vite + MapLibre
 └── README.md
 ```
 
@@ -120,6 +136,7 @@ docker compose run --rm etl python -m pytest -q etl/tests    # тестове з
 - Пълен план за архитектурата и реализацията: [`docs/D3_Implementation_Plan_Urban_Digital_Twin_revised.docx`](docs/D3_Implementation_Plan_Urban_Digital_Twin_revised.docx)
 - Актуален статус на разработката: [`STATUS.md`](STATUS.md)
 - Базови резултати от ETL: [`docs/baseline_report.md`](docs/baseline_report.md)
+- API договор (OpenAPI): [`docs/openapi.yaml`](docs/openapi.yaml)
 - Контекст за разработка (стек, модел на данните, методология, график): [`AGENTS.md`](AGENTS.md)
 
 ## Екип

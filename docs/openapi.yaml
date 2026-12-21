@@ -1,0 +1,579 @@
+openapi: 3.0.3
+info:
+  title: Sofia Playground Digital Twin API
+  version: 1.0.0
+  description: >
+    REST and OGC API – Features interface for the Sofia children's playground
+    digital twin (baseline snapshot). Geometries are returned in CRS84
+    (WGS84 longitude/latitude); stored geometries are EPSG:32635 and
+    transformed at the system boundary. All baseline data is tagged
+    real/derived/assumed per the project data taxonomy.
+servers:
+  - url: http://localhost:8080
+    description: Local Docker Compose
+tags:
+  - name: REST
+    description: Application REST endpoints used by the frontend
+  - name: OGC API - Features
+    description: Read-only OGC API – Features (Core + GeoJSON), used by the map and QGIS
+paths:
+  /api/health:
+    get:
+      tags: [REST]
+      summary: Service and database health
+      operationId: getHealth
+      responses:
+        "200":
+          description: Service and database are reachable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+        "503":
+          description: Database is unreachable
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthResponse"
+  /api/kpi:
+    get:
+      tags: [REST]
+      summary: Baseline KPIs for city and districts (5/10/15 min)
+      operationId: getKpi
+      responses:
+        "200":
+          description: Baseline KPIs
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/KpiResponse"
+  /api/playgrounds/{id}:
+    get:
+      tags: [REST]
+      summary: Playground details with normalized attributes and computed properties
+      operationId: getPlayground
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+            minimum: 1
+      responses:
+        "200":
+          description: Playground detail
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PlaygroundDetail"
+        "400":
+          description: Invalid playground id
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Playground not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /ogc:
+    get:
+      tags: [OGC API - Features]
+      summary: OGC API – Features landing page
+      operationId: getOgcLanding
+      responses:
+        "200":
+          description: Landing page with links
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OgcLanding"
+  /ogc/conformance:
+    get:
+      tags: [OGC API - Features]
+      summary: OGC API – Features conformance classes
+      operationId: getOgcConformance
+      responses:
+        "200":
+          description: Conformance declaration
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OgcConformance"
+  /ogc/collections:
+    get:
+      tags: [OGC API - Features]
+      summary: List feature collections
+      operationId: getOgcCollections
+      responses:
+        "200":
+          description: Collections
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OgcCollections"
+  /ogc/collections/{collectionId}:
+    get:
+      tags: [OGC API - Features]
+      summary: Collection metadata
+      operationId: getOgcCollection
+      parameters:
+        - $ref: "#/components/parameters/CollectionId"
+      responses:
+        "200":
+          description: Collection metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OgcCollection"
+        "404":
+          description: Collection not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OgcException"
+  /ogc/collections/{collectionId}/items:
+    get:
+      tags: [OGC API - Features]
+      summary: Collection features (GeoJSON FeatureCollection)
+      operationId: getOgcCollectionItems
+      parameters:
+        - $ref: "#/components/parameters/CollectionId"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/Offset"
+        - $ref: "#/components/parameters/Bbox"
+        - $ref: "#/components/parameters/F"
+      responses:
+        "200":
+          description: GeoJSON FeatureCollection
+          content:
+            application/geo+json:
+              schema:
+                $ref: "#/components/schemas/GeoJsonFeatureCollection"
+        "400":
+          description: Invalid query parameter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OgcException"
+        "404":
+          description: Collection not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OgcException"
+  /ogc/collections/{collectionId}/items/{featureId}:
+    get:
+      tags: [OGC API - Features]
+      summary: Single feature by id (GeoJSON Feature)
+      operationId: getOgcFeature
+      parameters:
+        - $ref: "#/components/parameters/CollectionId"
+        - name: featureId
+          in: path
+          required: true
+          schema:
+            type: string
+        - $ref: "#/components/parameters/F"
+      responses:
+        "200":
+          description: GeoJSON Feature
+          content:
+            application/geo+json:
+              schema:
+                $ref: "#/components/schemas/GeoJsonFeature"
+        "404":
+          description: Feature or collection not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OgcException"
+components:
+  parameters:
+    CollectionId:
+      name: collectionId
+      in: path
+      required: true
+      schema:
+        type: string
+        enum: [playgrounds, districts, underserved-cells]
+      description: >
+        `playgrounds` (real snapshot), `districts` (with baseline KPIs as
+        properties), `underserved-cells` (baseline 100 m cells without
+        <=10 min access).
+    Limit:
+      name: limit
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 50000
+        default: 100
+      description: Maximum number of features to return.
+    Offset:
+      name: offset
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+      description: Number of features to skip.
+    Bbox:
+      name: bbox
+      in: query
+      required: false
+      schema:
+        type: string
+        pattern: "^-?[0-9.]+,-?[0-9.]+,-?[0-9.]+,-?[0-9.]+(,-?[0-9.]+,-?[0-9.]+)?$"
+      description: >
+        Bounding box in CRS84: `minLon,minLat,maxLon,maxLat` or the 6-value
+        GeoJSON form `minLon,minLat,minZ,maxLon,maxLat,maxZ` (Z values are
+        ignored).
+    F:
+      name: f
+      in: query
+      required: false
+      schema:
+        type: string
+        enum: [json, geojson]
+        default: json
+      description: Response format (JSON/GeoJSON; served as `application/geo+json`).
+  schemas:
+    HealthResponse:
+      type: object
+      required: [status, database, timestamp]
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded]
+        database:
+          type: string
+          enum: [ok, error]
+        timestamp:
+          type: string
+          format: date-time
+    ErrorResponse:
+      type: object
+      required: [error, message]
+      properties:
+        error:
+          type: string
+        message:
+          type: string
+    AccessBucket:
+      type: object
+      required: [coveredPop, coveredChild, share, childShare]
+      properties:
+        coveredPop:
+          type: number
+        coveredChild:
+          type: number
+        share:
+          type: number
+          nullable: true
+        childShare:
+          type: number
+          nullable: true
+    KpiMinutes:
+      type: object
+      required: ["5", "10", "15"]
+      properties:
+        "5":
+          $ref: "#/components/schemas/AccessBucket"
+        "10":
+          $ref: "#/components/schemas/AccessBucket"
+        "15":
+          $ref: "#/components/schemas/AccessBucket"
+    DistrictKpi:
+      type: object
+      required: [name, population, children014, minutes]
+      properties:
+        name:
+          type: string
+        population:
+          type: number
+        children014:
+          type: number
+        minutes:
+          $ref: "#/components/schemas/KpiMinutes"
+    KpiResponse:
+      type: object
+      required: [meta, city, districts]
+      properties:
+        meta:
+          type: object
+          properties:
+            sourceDate:
+              type: string
+            populationSource:
+              type: string
+            walkingSpeedKmh:
+              type: number
+            thresholdsMinutes:
+              type: array
+              items:
+                type: integer
+            notes:
+              type: string
+        city:
+          type: object
+          required: [scope, population, children014, minutes]
+          properties:
+            scope:
+              type: string
+              enum: [city]
+            population:
+              type: number
+            children014:
+              type: number
+            minutes:
+              $ref: "#/components/schemas/KpiMinutes"
+        districts:
+          type: array
+          items:
+            $ref: "#/components/schemas/DistrictKpi"
+    PlaygroundAccess:
+      type: object
+      required: [cells, population, children014]
+      properties:
+        cells:
+          type: integer
+        population:
+          type: number
+        children014:
+          type: number
+    PlaygroundDetail:
+      type: object
+      required:
+        - id
+        - sourceId
+        - district
+        - lon
+        - lat
+        - geometry
+        - attributes
+        - normalized
+        - source
+        - sourceDate
+        - dataOrigin
+        - computed
+      properties:
+        id:
+          type: integer
+          format: int64
+        sourceId:
+          type: string
+        district:
+          type: object
+          nullable: true
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+        lon:
+          type: number
+        lat:
+          type: number
+        geometry:
+          type: object
+          properties:
+            type:
+              type: string
+              enum: [Point]
+            coordinates:
+              type: array
+              items:
+                type: number
+              minItems: 2
+              maxItems: 2
+        attributes:
+          type: object
+          additionalProperties: true
+        normalized:
+          type: object
+          properties:
+            owner:
+              type: string
+              nullable: true
+            ownership:
+              type: string
+              nullable: true
+            areaM2:
+              type: number
+              nullable: true
+            ageGroups:
+              type: array
+              nullable: true
+              items:
+                type: string
+            equipment:
+              type: object
+              nullable: true
+              additionalProperties:
+                type: boolean
+                nullable: true
+        source:
+          type: string
+        sourceDate:
+          type: string
+        dataOrigin:
+          type: string
+          enum: [real, derived, assumed, scenario]
+        computed:
+          type: object
+          required: [access, criticality10, nearestOtherPlaygroundM]
+          properties:
+            access:
+              type: object
+              required: ["5", "10", "15"]
+              properties:
+                "5":
+                  $ref: "#/components/schemas/PlaygroundAccess"
+                "10":
+                  $ref: "#/components/schemas/PlaygroundAccess"
+                "15":
+                  $ref: "#/components/schemas/PlaygroundAccess"
+            criticality10:
+              $ref: "#/components/schemas/PlaygroundAccess"
+            nearestOtherPlaygroundM:
+              type: number
+              nullable: true
+    OgcLink:
+      type: object
+      required: [href, rel]
+      properties:
+        href:
+          type: string
+        rel:
+          type: string
+        type:
+          type: string
+        title:
+          type: string
+    OgcLanding:
+      type: object
+      required: [title, description, links]
+      properties:
+        title:
+          type: string
+        description:
+          type: string
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/OgcLink"
+    OgcConformance:
+      type: object
+      required: [conformsTo]
+      properties:
+        conformsTo:
+          type: array
+          items:
+            type: string
+    OgcExtent:
+      type: object
+      properties:
+        spatial:
+          type: object
+          properties:
+            bbox:
+              type: array
+              items:
+                type: array
+                items:
+                  type: number
+            crs:
+              type: string
+    OgcCollection:
+      type: object
+      required: [id, title, description, links]
+      properties:
+        id:
+          type: string
+        title:
+          type: string
+        description:
+          type: string
+        itemType:
+          type: string
+          enum: [feature]
+        crs:
+          type: array
+          items:
+            type: string
+        extent:
+          $ref: "#/components/schemas/OgcExtent"
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/OgcLink"
+    OgcCollections:
+      type: object
+      required: [links, collections]
+      properties:
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/OgcLink"
+        collections:
+          type: array
+          items:
+            $ref: "#/components/schemas/OgcCollection"
+    GeoJsonFeature:
+      type: object
+      required: [type, id, geometry, properties]
+      properties:
+        type:
+          type: string
+          enum: [Feature]
+        id:
+          oneOf:
+            - type: string
+            - type: integer
+        geometry:
+          type: object
+          nullable: true
+          additionalProperties: true
+        properties:
+          type: object
+          additionalProperties: true
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/OgcLink"
+    GeoJsonFeatureCollection:
+      type: object
+      required: [type, features, numberMatched, numberReturned, links]
+      properties:
+        type:
+          type: string
+          enum: [FeatureCollection]
+        features:
+          type: array
+          items:
+            $ref: "#/components/schemas/GeoJsonFeature"
+        numberMatched:
+          type: integer
+        numberReturned:
+          type: integer
+        timeStamp:
+          type: string
+          format: date-time
+        links:
+          type: array
+          items:
+            $ref: "#/components/schemas/OgcLink"
+    OgcException:
+      type: object
+      required: [code, description]
+      properties:
+        code:
+          type: string
+        description:
+          type: string
