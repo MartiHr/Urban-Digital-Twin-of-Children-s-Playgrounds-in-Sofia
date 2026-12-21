@@ -44,7 +44,7 @@
   - [x] City KPI summary + district KPI table (5/10/15 min shares; sorted by 10-min share), layer toggles, Bulgarian UI, attribution footer.
 - [x] Multi-stage `api/Dockerfile` (Node 22 Alpine frontend build → .NET SDK 10.0 publish → ASP.NET runtime 10.0 with embedded `wwwroot`); root `.dockerignore` keeps build context tiny.
 - [x] `docker-compose.yml`: `api` service (port 8080, DB connection string, `VALHALLA_URL`, depends_on `db` healthy, restart unless-stopped).
-- [x] Build issues fixed: MapLibre v6 named exports and `MapLayerMouseEvent`; Dapper `age_groups` array materialization (now `array_to_json` + parse); nullable conditional typing in KPI builder; 6-value bbox ordering.
+- [x] Build issues fixed: MapLibre v6 named exports, `MapLayerMouseEvent` and worker URL via Vite `?worker&url` + `setWorkerUrl()` (without it only the background layer renders); Dapper `age_groups` array materialization (now `array_to_json` + parse); nullable conditional typing in KPI builder; 6-value bbox ordering.
 - [x] Verification: `python3 scripts/check_api.py` passes (health, KPI, detail, validation, OGC counts 1839/24/42793, pagination/next, single items, bbox 4/6, formats, static assets, Swagger). Measured on local Docker: full playgrounds 1839 ~0.23 s, districts 24 ~0.11 s, underserved-cells 42,793 ~5.1 s (11.7 MB), `/api/kpi` ~0.15 s, `/api/playgrounds/1` ~0.32 s.
 - [ ] QGIS manual load of `/ogc/collections/playgrounds/items` — QGIS/GDAL not installed in this environment; HTTP-level OGC validation done, manual check pending.
 
