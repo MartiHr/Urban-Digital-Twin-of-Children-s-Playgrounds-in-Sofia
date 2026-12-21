@@ -3,6 +3,7 @@
 ## Repo shape / ground rules
 - Git repo (GitHub: `MartiHr/Urban-Digital-Twin-of-Children-s-Playgrounds-in-Sofia`). Stage 1 skeleton + Stage 2 baseline ETL exist (no API/frontend yet).
 - Commands: `docker compose up -d db valhalla` (PostGIS + Valhalla); `docker compose run --rm etl python scripts/fetch_data.py` (download/clip OSM + WorldPop + districts into `data/`); `docker compose run --rm etl python etl/audit.py` → `docs/audit_report.md` (audit itself is stdlib-only, can run on host with `python3 etl/audit.py`). Stage 2 ETL: `docker compose run --rm etl python -m etl.pipeline <load|isochrones|access|candidates|kpis|verify|all>` → `docs/baseline_report.md`; tests: `docker compose run --rm etl python -m pytest -q etl/tests` (use `python -m pytest`, plain `pytest` fails to import `etl` from `/work`). Docker Desktop runs from WSL via native `docker` (socket `/var/run/docker.sock`). Add new commands here when they land.
+- **Development status lives in `STATUS.md`** (done / in progress / next / known issues). Read it before starting work and **update it whenever a task or stage changes state**.
 - Deliverable: an Urban Digital Twin of Sofia playgrounds (university project); the implementation plan is the design reference.
 - Design doc: `docs/D3_Implementation_Plan_Urban_Digital_Twin_revised.docx` (Word). `Цифров двойник на детските площадки в София.docx` (in `docs/`) belongs to the user — don't modify it.
 - `~$*.docx` is a Word owner/lock file (binary), not content; it means the doc is open in Word. Close Word before python-docx saves or they collide.

@@ -99,6 +99,7 @@ docker compose run --rm etl python -m pytest -q etl/tests    # тестове з
 ```
 .
 ├── AGENTS.md                    # контекст и насоки за работа
+├── STATUS.md                    # актуален статус на разработката (какво е готово / следва)
 ├── docs/
 │   ├── D3_Implementation_Plan_Urban_Digital_Twin_revised.docx
 │   ├── audit_report.md          # одит на данните за площадките
@@ -117,6 +118,7 @@ docker compose run --rm etl python -m pytest -q etl/tests    # тестове з
 ## Документация
 
 - Пълен план за архитектурата и реализацията: [`docs/D3_Implementation_Plan_Urban_Digital_Twin_revised.docx`](docs/D3_Implementation_Plan_Urban_Digital_Twin_revised.docx)
+- Актуален статус на разработката: [`STATUS.md`](STATUS.md)
 - Базови резултати от ETL: [`docs/baseline_report.md`](docs/baseline_report.md)
 - Контекст за разработка (стек, модел на данните, методология, график): [`AGENTS.md`](AGENTS.md)
 
