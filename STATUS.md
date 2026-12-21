@@ -6,7 +6,7 @@
 
 ## Current snapshot
 
-- **Stage:** Stage 3 (API + frontend) **complete** — REST API, OGC API – Features, Swagger, React/MapLibre frontend and Compose `api` service implemented and verified via HTTP; QGIS manual load check pending. Stages 1–2 complete. Next: Stage 4 (scenarios + recommendations).
+- **Stage:** Stage 3 (API + frontend) **complete** — REST API, OGC API – Features, Swagger, React/MapLibre frontend and Compose `api` service implemented and verified via HTTP; QGIS manual load check pending. Stages 1–2 complete. Next: Stage 4 (scenarios + recommendations). Stage 4 scenario/recommendation endpoints and schemas are now specified in `docs/openapi.yaml` (contract only; API implementation pending).
 - **Live DB state:** populated baseline (run `docker compose run --rm etl python -m etl.pipeline verify` → OK).
 - **Latest commit:** Stage 3 — API, frontend, OGC API – Features (see `git log -1 --oneline`).
 - **Runnable now:** `docker compose up -d --build api` → http://localhost:8080 (UI, Swagger, REST API, OGC API); `python3 scripts/check_api.py` smoke-checks everything. ETL pipeline and tests work as before.
@@ -56,13 +56,13 @@
 
 ## In progress
 
-- Nothing active — Stage 3 complete and ready to commit; Stage 4 not started.
+- Nothing active — Stage 3 complete; Stage 4 not started (only the OpenAPI contract for scenario/recommendation endpoints has been extended).
 
 ## Next — Stage 4 (scenarios + recommendations)
 
 Goal: end-to-end demo scenario (add/remove/close + Baseline | Scenario + justified recommendations).
 
-1. [ ] Extend `docs/openapi.yaml` with scenario/recommendation endpoints and schemas before parallel work.
+1. [x] Extend `docs/openapi.yaml` with scenario/recommendation endpoints and schemas (contract only; API implementation lands in Stage 4).
 2. [ ] API scenarios module: `POST /api/scenarios/simulate` for `remove`/`close` in SQL over `access` (active = baseline minus affected; no Valhalla) and for `add` via Valhalla `/isochrone` (transform to EPSG:32635, `ST_Contains` cell centroids, active set = baseline + new cells); scenario KPIs, city + district diffs, lost/gained population, new isochrone GeoJSON; optional scenario persistence.
 3. [ ] API recommendations module: candidate ranking over `candidate_access` (ΔPop, ΔTime, Equity; normalized weighted sum, defaults 0.5/0.2/0.3, user-adjustable), greedy selection to N (e.g. 5), explanation text with real numbers + "not field-checked" warning.
 4. [ ] Frontend: scenario controls (add point / remove / close), Baseline | Scenario KPI comparison (city + districts), recommendation list + apply, new isochrone rendering, invalid/scenario states (never overwrite baseline).
@@ -101,7 +101,7 @@ docker compose exec -T db psql -U twin -d twin -c "\dt"
 ## Where things live
 
 - `AGENTS.md` — full project spec, data model, rules, roadmap, verified facts.
-- `docs/openapi.yaml` — Stage 3 OpenAPI contract (REST + OGC).
+- `docs/openapi.yaml` — OpenAPI contract (REST + OGC API – Features; Stage 4 scenario/recommendation endpoints/schemas).
 - `docs/audit_report.md` — Stage 1 data audit.
 - `docs/baseline_report.md` — Stage 2 KPIs, NSI comparison, candidates, assumptions.
 - `api/` — ASP.NET Core API (`Program.cs`, `Contracts.cs`, `RestEndpoints.cs`, `OgcEndpoints.cs`, `Dockerfile`).

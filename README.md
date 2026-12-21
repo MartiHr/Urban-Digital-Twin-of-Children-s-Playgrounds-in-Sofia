@@ -116,7 +116,7 @@ python3 scripts/check_api.py              # димни проверки на RES
 ├── STATUS.md                    # актуален статус на разработката (какво е готово / следва)
 ├── docs/
 │   ├── D3_Implementation_Plan_Urban_Digital_Twin_revised.docx
-│   ├── openapi.yaml             # договор REST + OGC API – Features
+│   ├── openapi.yaml             # договор REST + OGC API – Features + сценарии/препоръки
 │   ├── audit_report.md          # одит на данните за площадките
 │   └── baseline_report.md       # базови KPI, сравнение с НСИ, кандидати
 ├── data/                        # извън git: raw OSM/WorldPop, processed райони

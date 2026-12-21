@@ -1,10 +1,11 @@
 openapi: 3.0.3
 info:
   title: Sofia Playground Digital Twin API
-  version: 1.0.0
+  version: 1.1.0
   description: >
     REST and OGC API – Features interface for the Sofia children's playground
-    digital twin (baseline snapshot). Geometries are returned in CRS84
+    digital twin (baseline snapshot; scenario simulation and recommendations
+    are specified). Geometries are returned in CRS84
     (WGS84 longitude/latitude); stored geometries are EPSG:32635 and
     transformed at the system boundary. All baseline data is tagged
     real/derived/assumed per the project data taxonomy.
@@ -75,6 +76,63 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
           description: Playground not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/scenarios/simulate:
+    post:
+      tags: [REST]
+      summary: Simulate a what-if scenario (add/remove/close of playgrounds)
+      operationId: simulateScenario
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ScenarioSimulationRequest"
+      responses:
+        "200":
+          description: >
+            Scenario result: baseline KPIs, scenario KPIs, diffs vs baseline
+            (city + districts), applied changes, and new isochrones for added
+            playgrounds (GeoJSON in CRS84; null when no add).
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScenarioSimulationResponse"
+        "400":
+          description: Invalid scenario request (e.g. add without lon/lat, remove/close without playgroundId)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Playground not found (remove/close target)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /api/recommendations:
+    post:
+      tags: [REST]
+      summary: Greedy recommendations from candidate locations
+      operationId: getRecommendations
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RecommendationsRequest"
+      responses:
+        "200":
+          description: Ranked recommendations with scores and explanations
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RecommendationsResponse"
+        "400":
+          description: Invalid request (bad count or weights)
           content:
             application/json:
               schema:
@@ -577,3 +635,164 @@ components:
           type: string
         description:
           type: string
+    ScenarioChange:
+      type: object
+      description: >
+        A single scenario change. `add` requires lon/lat; `remove`/`close`
+        require playgroundId.
+      required: [changeType]
+      properties:
+        changeType:
+          type: string
+          enum: [add, remove, close]
+        playgroundId:
+          type: integer
+          format: int64
+        lon:
+          type: number
+        lat:
+          type: number
+        label:
+          type: string
+    ScenarioSimulationRequest:
+      type: object
+      required: [changes]
+      properties:
+        name:
+          type: string
+        changes:
+          type: array
+          minItems: 1
+          items:
+            $ref: "#/components/schemas/ScenarioChange"
+    ScenarioChangeResult:
+      type: object
+      required: [changeType]
+      properties:
+        changeType:
+          type: string
+          enum: [add, remove, close]
+        playgroundId:
+          type: integer
+          format: int64
+        label:
+          type: string
+    ScenarioThresholdDiff:
+      type: object
+      required: [lostPop, lostChild, gainedPop, gainedChild]
+      properties:
+        lostPop:
+          type: number
+        lostChild:
+          type: number
+        gainedPop:
+          type: number
+        gainedChild:
+          type: number
+    ScenarioDiff:
+      type: object
+      required: [scope, thresholds]
+      properties:
+        scope:
+          type: string
+          description: city or district name
+        thresholds:
+          type: object
+          description: Population deltas per access threshold (5/10/15 min).
+          patternProperties:
+            "^(5|10|15)$":
+              $ref: "#/components/schemas/ScenarioThresholdDiff"
+          additionalProperties: false
+    ScenarioSimulationResponse:
+      type: object
+      required: [baseline, scenario, diffs, changes, newIsochrones]
+      properties:
+        name:
+          type: string
+        baseline:
+          $ref: "#/components/schemas/KpiResponse"
+        scenario:
+          $ref: "#/components/schemas/KpiResponse"
+        diffs:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScenarioDiff"
+        changes:
+          type: array
+          items:
+            $ref: "#/components/schemas/ScenarioChangeResult"
+        newIsochrones:
+          description: Isochrone polygons (CRS84) of added playgrounds; null when no add.
+          allOf:
+            - $ref: "#/components/schemas/GeoJsonFeatureCollection"
+          nullable: true
+    RecommendationsRequest:
+      type: object
+      properties:
+        count:
+          type: integer
+          minimum: 1
+          maximum: 20
+          default: 5
+        weights:
+          type: object
+          description: User-adjustable weights (defaults 0.5 / 0.2 / 0.3).
+          properties:
+            deltaPop:
+              type: number
+              default: 0.5
+            deltaTime:
+              type: number
+              default: 0.2
+            equity:
+              type: number
+              default: 0.3
+    Recommendation:
+      type: object
+      required: [id, lon, lat, deltaPop, deltaChild, deltaTime, equity, score, explanation]
+      properties:
+        id:
+          type: integer
+        lon:
+          type: number
+        lat:
+          type: number
+        deltaPop:
+          type: number
+          description: Additional residents served within 10 min.
+        deltaChild:
+          type: number
+          description: Additional children 0-14 served within 10 min.
+        deltaTime:
+          type: number
+          description: Time improvement (min) for newly served cells.
+        equity:
+          type: number
+        score:
+          type: number
+          description: Weighted sum of normalized values (greedy order).
+        explanation:
+          type: string
+          description: Text with real numbers.
+        distanceToNearestExistingPlaygroundM:
+          type: number
+          nullable: true
+    RecommendationsResponse:
+      type: object
+      required: [meta, recommendations, warning]
+      properties:
+        meta:
+          type: object
+          required: [count, weights]
+          properties:
+            count:
+              type: integer
+            weights:
+              type: object
+        recommendations:
+          type: array
+          items:
+            $ref: "#/components/schemas/Recommendation"
+        warning:
+          type: string
+          description: Recommendations are analytical only and not field-checked for ownership/land/regulations.
