@@ -2,7 +2,7 @@
 
 Аналитичен (data-driven) дигитален двойник на детските площадки в Столична община: оценка на пешеходна достъпност, симулация на сценарии и обосновани препоръки за нови локации.
 
-> **Статус:** архитектурата и планът за реализация са готови. Кодът предстои да бъде добавен по етапите от пътната карта по-долу.
+> **Статус:** Етап 1 — инфраструктурен скелет: Docker Compose (PostGIS + Valhalla), схема на базата, одит на данните, изтегляне и подготовка на OSM/WorldPop/райони. API и frontend предстоят по етапите по-долу.
 
 ## За проекта
 
@@ -34,6 +34,29 @@
 | Оркестрация | Docker Compose |
 | Стандарт | OGC API – Features (Core + GeoJSON) |
 
+## Стартиране (Етап 1)
+
+Изисквания: Docker Desktop с Docker Compose v2. Командите се изпълняват от корена на репото.
+
+```bash
+cp .env.example .env                      # по избор: собствени потребител/парола/портове
+docker compose run --rm etl python scripts/fetch_data.py   # OSM София + буфер, WorldPop 2023, 24 района
+docker compose up -d db valhalla          # PostGIS + Valhalla (tiles се строят при първи старт)
+docker compose run --rm etl python etl/audit.py            # одит → docs/audit_report.md
+```
+
+- Първото изтегляне е ~180 MB OSM (Geofabrik България, clip за София + буфер) и ~130 MB WorldPop (100 m, 2023, R2025A); файловете са в `data/` и не влизат в git.
+- Valhalla строи tiles от `data/raw/osm/sofia.osm.pbf` при първи старт (няколко минути) и ги пази в том `valhalla_tiles`.
+- Проверки:
+  ```bash
+  docker compose ps
+  docker compose exec -T db psql -U twin -d twin -c "\dt"
+  docker compose exec -T valhalla curl -sS -X POST http://localhost:8002/isochrone \
+    -H 'Content-Type: application/json' \
+    -d '{"locations":[{"lat":42.6977,"lon":23.3219}],"costing":"pedestrian","costing_options":{"pedestrian":{"walking_speed":4.5}},"contours":[{"time":5,"color":"ff0000"},{"time":10,"color":"00ff00"},{"time":15,"color":"0000ff"}],"polygons":true}'
+  ```
+- Районите са 24-те района на София (admin_level=6 от OSM, `data/processed/districts.geojson`); за реалните данни за площадките — `docs/audit_report.md`.
+
 ## Данни и атрибуция
 
 | Източник | Роля | Лиценз |
@@ -62,9 +85,14 @@
 .
 ├── AGENTS.md                    # контекст и насоки за работа
 ├── docs/
-│   └── D3_Implementation_Plan_Urban_Digital_Twin_revised.docx
-├── docker-compose.yml           # предстои
-├── etl/                         # предстои (Python)
+│   ├── D3_Implementation_Plan_Urban_Digital_Twin_revised.docx
+│   └── audit_report.md          # одит на данните за площадките
+├── data/                        # извън git: raw OSM/WorldPop, processed райони
+├── db/init/001_schema.sql       # PostGIS схема
+├── etl/                         # Python ETL (Dockerfile, audit.py)
+├── scripts/fetch_data.py        # изтегляне/clip на OSM, WorldPop, райони
+├── valhalla/entrypoint.sh       # build на tiles + стартиране на Valhalla
+├── docker-compose.yml           # db, valhalla, etl (profile)
 ├── api/                         # предстои (ASP.NET Core)
 ├── frontend/                    # предстои (React + MapLibre)
 └── README.md

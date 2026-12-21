@@ -1,0 +1,59 @@
+name: sofia-playground-twin
+
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-twin}
+      POSTGRES_USER: ${POSTGRES_USER:-twin}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-twin}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./db/init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "${DB_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  valhalla:
+    image: ghcr.io/valhalla/valhalla:3.5.1
+    entrypoint: ["/bin/bash", "/valhalla/entrypoint.sh"]
+    environment:
+      OSM_FILE: /data/raw/osm/sofia.osm.pbf
+      TILE_DIR: /tiles
+      BUILD_CONCURRENCY: ${VALHALLA_BUILD_CONCURRENCY:-4}
+      SERVER_THREADS: ${VALHALLA_SERVER_THREADS:-4}
+    volumes:
+      - ./valhalla:/valhalla:ro
+      - ./data:/data:ro
+      - valhalla_tiles:/tiles
+    expose:
+      - "8002"
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8002/status >/dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 600s
+    restart: unless-stopped
+
+  etl:
+    build:
+      context: ./etl
+    profiles: ["etl"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-twin}:${POSTGRES_PASSWORD:-twin}@db:5432/${POSTGRES_DB:-twin}
+    volumes:
+      - ./:/work
+    working_dir: /work
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:
+  valhalla_tiles:
