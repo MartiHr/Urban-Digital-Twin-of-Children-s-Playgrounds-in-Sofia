@@ -76,6 +76,39 @@ public sealed record PlaygroundDetail(
 
 public sealed record OgcLink(string Href, string Rel, string? Type = null, string? Title = null);
 
+public sealed record ScenarioChangeRequest(
+    string ChangeType,
+    long? PlaygroundId,
+    double? Lon,
+    double? Lat,
+    string? Label
+);
+
+public sealed record ScenarioSimulationRequest(string? Name, List<ScenarioChangeRequest>? Changes);
+
+public sealed record ScenarioChangeResult(string ChangeType, long? PlaygroundId, string? Label);
+
+public sealed record ScenarioThresholdDiff(
+    double LostPop,
+    double LostChild,
+    double GainedPop,
+    double GainedChild
+);
+
+public sealed record ScenarioDiff(
+    string Scope,
+    Dictionary<string, ScenarioThresholdDiff> Thresholds
+);
+
+public sealed record ScenarioSimulationResponse(
+    string? Name,
+    KpiResponse Baseline,
+    KpiResponse Scenario,
+    List<ScenarioDiff> Diffs,
+    List<ScenarioChangeResult> Changes,
+    object? NewIsochrones
+);
+
 public static class JsonHelpers
 {
     public static JsonElement ParseRequired(string? json, string fallback = "{}")

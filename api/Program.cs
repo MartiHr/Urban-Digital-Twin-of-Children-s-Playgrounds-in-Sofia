@@ -13,6 +13,7 @@ var connectionString = builder.Configuration.GetConnectionString("Default")
     ?? "Host=db;Port=5432;Database=twin;Username=twin;Password=twin";
 
 builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
+builder.Services.AddHttpClient();
 
 builder.Services.ConfigureHttpJsonOptions(options =>
 {
@@ -29,8 +30,8 @@ builder.Services.AddSwaggerGen(options =>
         new OpenApiInfo
         {
             Title = "Sofia Playground Digital Twin API",
-            Version = "1.0.0",
-            Description = "REST and OGC API – Features for the Sofia playground baseline snapshot.",
+            Version = "1.1.0",
+            Description = "REST and OGC API – Features for the Sofia playground baseline snapshot, with what-if scenario simulation.",
         }
     );
 });
@@ -48,6 +49,7 @@ app.UseDefaultFiles();
 app.UseStaticFiles();
 
 app.MapRestEndpoints();
+app.MapScenariosEndpoints();
 app.MapOgcEndpoints();
 
 app.Run();

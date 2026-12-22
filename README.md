@@ -2,7 +2,7 @@
 
 Аналитичен (data-driven) дигитален двойник на детските площадки в Столична община: оценка на пешеходна достъпност, симулация на сценарии и обосновани препоръки за нови локации.
 
-> **Статус:** Етап 3 е завършен — базовият ETL (1839 площадки, 24 района, население по 100 m клетки, изохрони, `access`, 250 кандидата, KPI) плюс ASP.NET Core API (REST + OGC API – Features + Swagger) и React/MapLibre frontend работят на http://localhost:8080. Следва Етап 4 (сценарии и препоръки).
+> **Статус:** Етап 3 е завършен — базовият ETL (1839 площадки, 24 района, население по 100 m клетки, изохрони, `access`, 250 кандидата, KPI) плюс ASP.NET Core API (REST + OGC API – Features + Swagger) и React/MapLibre frontend работят на http://localhost:8080. Етап 4 е в процес — API за сценарии (`POST /api/scenarios/simulate`) е готов; препоръките и UI за сценарии предстоят.
 
 ## За проекта
 
@@ -85,6 +85,12 @@ python3 scripts/check_api.py              # димни проверки на RES
 - **OGC API – Features (Core + GeoJSON):** `/ogc` (landing), `/ogc/conformance`, `/ogc/collections`, `/ogc/collections/{id}` и `/ogc/collections/{id}/items` за колекциите `playgrounds` (1839), `districts` (24, с базови KPI) и `underserved-cells` (42 793 клетки без достъп ≤10 мин); параметри `limit` (1–50000, по подразбиране 100), `offset`, `bbox` (4 или 6 числа в CRS84), `f`; `self`/`next` връзки и единичен feature. CRS84 на изхода от EPSG:32635.
 - **Архитектура:** multi-stage `api/Dockerfile` (Node 22 за frontend build → .NET SDK 10.0 → ASP.NET runtime 10.0); API сервира вградения `wwwroot`, без CORS; `api` зависи от здрав `db`; порт 8080 публичен.
 - **Проверки:** `scripts/check_api.py` минава успешно (здраве, KPI, детайл, 400/404, бройки 1839/24/42793, пагинация, `bbox` 4/6, формати, статични файлове, Swagger). Ръчна проверка на OGC в QGIS остава за следващо потвърждение (QGIS не е наличен в средата).
+
+### Етап 4 — Сценарии и препоръки (в процес)
+
+- **Сценарии:** `POST /api/scenarios/simulate` — промени `add` (lon/lat), `remove`/`close` (playgroundId); връща базови и сценарни KPI (град + 24 района, 5/10/15 мин), разлики по прагове (загубено/новодостъпно население и деца 0–14), приложените промени и GeoJSON на новите изохрони (CRS84) за `add`. `remove`/`close` се смятат в SQL върху `access` (без Valhalla); `add` вика Valhalla `/isochrone` и преобразува полигоните в EPSG:32635.
+- **Препоръки:** предстои (`POST /api/recommendations`; договор в `docs/openapi.yaml`).
+- **Проверки:** `scripts/check_api.py` покрива и сценарии (remove/close, add, инварианти, валидация).
 
 ## Данни и атрибуция
 

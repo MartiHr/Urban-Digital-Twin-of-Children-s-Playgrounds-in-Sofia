@@ -36,6 +36,27 @@ def fetch_json(path, expected_status=200):
     return json.loads(body)
 
 
+def post_json(path, payload, expected_status=200):
+    request = urllib.request.Request(
+        BASE_URL + path,
+        data=json.dumps(payload).encode(),
+        headers={"Content-Type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(request) as response:
+            body = response.read()
+            status = response.status
+    except urllib.error.HTTPError as error:
+        body = error.read()
+        status = error.code
+    if status != expected_status:
+        raise AssertionError(
+            f"POST {path}: expected HTTP {expected_status}, got {status}: {body[:300]!r}"
+        )
+    return json.loads(body)
+
+
 def main():
     health = fetch_json("/api/health")
     assert health["status"] == "ok" and health["database"] == "ok"
@@ -61,6 +82,53 @@ def main():
     fetch("/api/playgrounds/abc", 400)
     fetch("/api/playgrounds/0", 400)
     print("playground detail and validation ok")
+
+    baseline10 = kpi["city"]["minutes"]["10"]["coveredPop"]
+    removed = post_json(
+        "/api/scenarios/simulate",
+        {"name": "smoke-remove", "changes": [{"changeType": "remove", "playgroundId": 1831}]},
+    )
+    assert removed["name"] == "smoke-remove"
+    assert removed["newIsochrones"] is None
+    assert len(removed["diffs"]) == 25
+    assert any(diff["scope"] == "city" for diff in removed["diffs"])
+    scenario10 = removed["scenario"]["city"]["minutes"]["10"]["coveredPop"]
+    assert scenario10 <= baseline10 + 1e-6
+    city_diff = next(diff for diff in removed["diffs"] if diff["scope"] == "city")
+    assert city_diff["thresholds"]["10"]["lostPop"] > 0
+    assert abs((baseline10 - scenario10) - city_diff["thresholds"]["10"]["lostPop"]) < 1e-3
+    closed = post_json(
+        "/api/scenarios/simulate",
+        {"changes": [{"changeType": "close", "playgroundId": 1831}]},
+    )
+    assert closed["changes"][0]["changeType"] == "close"
+    assert closed["scenario"] == removed["scenario"] and closed["diffs"] == removed["diffs"]
+    print("scenario remove/close ok")
+
+    added = post_json(
+        "/api/scenarios/simulate",
+        {
+            "changes": [
+                {"changeType": "add", "lon": 23.407916, "lat": 42.63875, "label": "smoke-add"}
+            ]
+        },
+    )
+    assert added["newIsochrones"]["type"] == "FeatureCollection"
+    assert len(added["newIsochrones"]["features"]) == 3
+    scenario10 = added["scenario"]["city"]["minutes"]["10"]["coveredPop"]
+    assert scenario10 >= baseline10 - 1e-6
+    assert any(diff["thresholds"]["10"]["gainedPop"] > 0 for diff in added["diffs"])
+    print("scenario add ok")
+
+    post_json("/api/scenarios/simulate", {"changes": []}, 400)
+    post_json("/api/scenarios/simulate", {"changes": [{"changeType": "add"}]}, 400)
+    post_json("/api/scenarios/simulate", {"changes": [{"changeType": "remove"}]}, 400)
+    post_json(
+        "/api/scenarios/simulate",
+        {"changes": [{"changeType": "remove", "playgroundId": 999999999}]},
+        404,
+    )
+    print("scenario validation ok")
 
     landing = fetch_json("/ogc")
     assert any(link["rel"] == "service-desc" for link in landing["links"])
@@ -125,6 +193,7 @@ def main():
     fetch(stylesheet.group(1))
     swagger = fetch_json("/swagger/v1/swagger.json")
     assert "/api/kpi" in swagger["paths"]
+    assert "/api/scenarios/simulate" in swagger["paths"]
     assert "/ogc/collections/{collectionId}/items" in swagger["paths"]
     print("frontend static files and swagger ok")
     print("ALL API CHECKS PASSED")

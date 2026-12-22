@@ -113,6 +113,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "502":
+          description: Valhalla isochrone computation failed for an add change
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /api/recommendations:
     post:
       tags: [REST]

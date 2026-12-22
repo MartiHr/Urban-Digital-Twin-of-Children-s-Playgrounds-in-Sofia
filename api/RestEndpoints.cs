@@ -52,6 +52,11 @@ public static class RestEndpoints
     private static async Task<IResult> GetKpi(NpgsqlDataSource dataSource)
     {
         await using var connection = await dataSource.OpenConnectionAsync();
+        return Results.Json(await BuildKpiResponseAsync(connection));
+    }
+
+    internal static async Task<KpiResponse> BuildKpiResponseAsync(NpgsqlConnection connection)
+    {
         var kpiRows = (
             await connection.QueryAsync<KpiRow>(
                 """
@@ -99,7 +104,7 @@ public static class RestEndpoints
             city,
             districts
         );
-        return Results.Json(response);
+        return response;
     }
 
     private static Dictionary<string, AccessBucket> BuildMinutes(

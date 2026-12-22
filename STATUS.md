@@ -2,16 +2,21 @@
 
 > Single place for the current state of the project. Any agent or developer should read this first to know what is done, what is in progress, and what to do next.
 >
-> **Update rule:** update this file whenever a task starts/finishes or a stage changes state; keep the "Done", "In progress", "Next", and "Known issues" sections accurate. Last update: 2026-12-21.
+> **Update rule:** update this file whenever a task starts/finishes or a stage changes state; keep the "Done", "In progress", "Next", and "Known issues" sections accurate. Last update: 2026-12-22.
 
 ## Current snapshot
 
-- **Stage:** Stage 3 (API + frontend) **complete** — REST API, OGC API – Features, Swagger, React/MapLibre frontend and Compose `api` service implemented and verified via HTTP; QGIS manual load check pending. Stages 1–2 complete. Next: Stage 4 (scenarios + recommendations). Stage 4 scenario/recommendation endpoints and schemas are now specified in `docs/openapi.yaml` (contract only; API implementation pending).
+- **Stage:** Stage 3 (API + frontend) **complete**; **Stage 4 (scenarios + recommendations) in progress** — scenarios API (`POST /api/scenarios/simulate`) implemented and verified; recommendations module and frontend scenario UI pending. Stages 1–2 complete. QGIS manual load check pending.
 - **Live DB state:** populated baseline (run `docker compose run --rm etl python -m etl.pipeline verify` → OK).
-- **Latest commit:** Stage 3 — API, frontend, OGC API – Features (see `git log -1 --oneline`).
+- **Latest commit:** Stage 4 — scenario simulation API (see `git log -1 --oneline`).
 - **Runnable now:** `docker compose up -d --build api` → http://localhost:8080 (UI, Swagger, REST API, OGC API); `python3 scripts/check_api.py` smoke-checks everything. ETL pipeline and tests work as before.
 
 ## Done
+
+### Stage 4 — scenarios + recommendations (in progress)
+- [x] OpenAPI contract extended with scenario/recommendation endpoints and schemas (`docs/openapi.yaml` v1.1.0; `POST /api/scenarios/simulate` includes a 502 Valhalla failure response).
+- [x] Scenarios API implemented (`POST /api/scenarios/simulate`): validation (400/404), Valhalla `/isochrone` client for `add` (pedestrian 4.5 km/h, 5/10/15 min), SQL scenario access + KPI/diff queries over `access`/`pop_cell`, `RestEndpoints.BuildKpiResponseAsync` reused for baseline KPIs.
+- [x] Verification: `scripts/check_api.py` extended (remove/close, add, invariants remove ≤ baseline and add ≥ baseline, close ≡ remove, validation, Swagger path); manual checks confirmed remove playground 1831 loses exactly its criticality10 (6157.6) and add in Младост gains 2867.7 residents / 430.9 children (share 0.8211 → 0.8505).
 
 ### Stage 1 — infrastructure and data (commit `b066742`)
 - [x] Docker Compose: `db` (PostGIS 17-3.5), `valhalla` (3.5.1), one-shot `etl` profile; named volumes `pgdata`, `valhalla_tiles`.
@@ -56,14 +61,14 @@
 
 ## In progress
 
-- Nothing active — Stage 3 complete; Stage 4 not started (only the OpenAPI contract for scenario/recommendation endpoints has been extended).
+- **Stage 4 — scenarios API** implemented in `api/ScenariosEndpoints.cs` (`POST /api/scenarios/simulate`) and covered by `scripts/check_api.py`; next up is the recommendations module (`POST /api/recommendations`).
 
 ## Next — Stage 4 (scenarios + recommendations)
 
 Goal: end-to-end demo scenario (add/remove/close + Baseline | Scenario + justified recommendations).
 
 1. [x] Extend `docs/openapi.yaml` with scenario/recommendation endpoints and schemas (contract only; API implementation lands in Stage 4).
-2. [ ] API scenarios module: `POST /api/scenarios/simulate` for `remove`/`close` in SQL over `access` (active = baseline minus affected; no Valhalla) and for `add` via Valhalla `/isochrone` (transform to EPSG:32635, `ST_Contains` cell centroids, active set = baseline + new cells); scenario KPIs, city + district diffs, lost/gained population, new isochrone GeoJSON; optional scenario persistence.
+2. [x] API scenarios module: `POST /api/scenarios/simulate` (`api/ScenariosEndpoints.cs`; `remove`/`close` recomputed in SQL over `access`, no Valhalla; `add` calls Valhalla `/isochrone`, transforms to EPSG:32635 and finds covered cell centroids via `ST_Contains`); returns baseline + scenario KPIs (city + 24 districts, 5/10/15), per-scope threshold diffs (lost/gained pop + children), echoed changes and new isochrone GeoJSON (CRS84) for adds; 400/404/502 validation. Scenario persistence not implemented (optional).
 3. [ ] API recommendations module: candidate ranking over `candidate_access` (ΔPop, ΔTime, Equity; normalized weighted sum, defaults 0.5/0.2/0.3, user-adjustable), greedy selection to N (e.g. 5), explanation text with real numbers + "not field-checked" warning.
 4. [ ] Frontend: scenario controls (add point / remove / close), Baseline | Scenario KPI comparison (city + districts), recommendation list + apply, new isochrone rendering, invalid/scenario states (never overwrite baseline).
 5. [ ] Verify scenario invariants (remove/close does not increase coverage; add does not decrease; remove+restore = baseline), update `STATUS.md`, `AGENTS.md`, `README.md`; commit.
@@ -81,6 +86,7 @@ Goal: end-to-end demo scenario (add/remove/close + Baseline | Scenario + justifi
 - **WorldPop district mismatch vs NSI:** documented in `docs/baseline_report.md`; optional improvement is calibrating cells to NSI district totals (not done; baseline keeps original WorldPop estimate). District KPIs are indicative.
 - **Playground OSM cross-check** (audit follow-up, optional): not done yet; OSM `leisure=playground` not compared.
 - **Candidate locations** are analytical only and need a field check; candidate selection currently caps at 250 and rejects unsuitable OSM land use.
+- **Scenarios:** `remove` and `close` are analytically identical (both deactivate a playground; no reopening); `add` requires Valhalla (502 if `/isochrone` fails); scenarios are not persisted yet; measured locally: remove ~1.6 s, add ~2.4 s.
 - **Valhalla config:** do not pass `--mjolnir-logging-type stdout` in `valhalla/entrypoint.sh`; it fails. Tiles rebuild marker is `/tiles/.tiles_built`.
 - **Tests:** always run `docker compose run --rm etl python -m pytest -q etl/tests` (`python -m pytest`, not plain `pytest`); API smoke check is `python3 scripts/check_api.py`.
 - **Windows/WSL:** use native `docker` in WSL; `docs/Цифров двойник на детските площадки в София.docx` is user-owned — don't modify it (see AGENTS). If BuildKit fails resolving `node:22-alpine` with `docker-credential-desktop.exe` exec format error, pre-pull it with `docker pull node:22-alpine` (or use a `DOCKER_CONFIG` without `credsStore`).
@@ -104,7 +110,7 @@ docker compose exec -T db psql -U twin -d twin -c "\dt"
 - `docs/openapi.yaml` — OpenAPI contract (REST + OGC API – Features; Stage 4 scenario/recommendation endpoints/schemas).
 - `docs/audit_report.md` — Stage 1 data audit.
 - `docs/baseline_report.md` — Stage 2 KPIs, NSI comparison, candidates, assumptions.
-- `api/` — ASP.NET Core API (`Program.cs`, `Contracts.cs`, `RestEndpoints.cs`, `OgcEndpoints.cs`, `Dockerfile`).
+- `api/` — ASP.NET Core API (`Program.cs`, `Contracts.cs`, `RestEndpoints.cs`, `ScenariosEndpoints.cs`, `OgcEndpoints.cs`, `Dockerfile`).
 - `frontend/` — React + TypeScript + Vite + MapLibre frontend (`src/api.ts`, `src/App.tsx`, `src/styles.css`).
 - `etl/` — ETL code (`pipeline.py` entrypoint; `common.py`, `load.py`, `valhalla.py`, `access.py`, `kpis.py`; `tests/`; `reference/`).
 - `db/init/001_schema.sql` — database schema.
