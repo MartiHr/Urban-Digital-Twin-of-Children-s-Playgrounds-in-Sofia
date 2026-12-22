@@ -1,4 +1,4 @@
-import type { Feature, FeatureCollection, MultiPolygon, Point } from "geojson";
+import type { Feature, FeatureCollection, MultiPolygon, Point, Polygon } from "geojson";
 
 export interface OgcLink {
   href: string;
@@ -185,4 +185,119 @@ export function fetchPlaygrounds(): Promise<PlaygroundFeatureCollection> {
 
 export function fetchUnderservedCells(): Promise<UnderservedCellFeatureCollection> {
   return fetchCollection<Point, UnderservedCellProperties>("underserved-cells", 50000);
+}
+
+export type ScenarioChangeType = "add" | "remove" | "close";
+
+export interface ScenarioChangeRequest {
+  changeType: ScenarioChangeType;
+  playgroundId?: number;
+  lon?: number;
+  lat?: number;
+  label?: string;
+}
+
+export interface ScenarioThresholdDiff {
+  lostPop: number;
+  lostChild: number;
+  gainedPop: number;
+  gainedChild: number;
+}
+
+export interface ScenarioDiff {
+  scope: string;
+  thresholds: Record<"5" | "10" | "15", ScenarioThresholdDiff>;
+}
+
+export interface ScenarioSimulationRequest {
+  name?: string;
+  changes: ScenarioChangeRequest[];
+}
+
+export interface ScenarioIsochroneProperties {
+  changeType: string;
+  minutes: number;
+  label?: string | null;
+}
+
+export interface ScenarioSimulationResponse {
+  name: string | null;
+  baseline: KpiResponse;
+  scenario: KpiResponse;
+  diffs: ScenarioDiff[];
+  changes: Array<{
+    changeType: ScenarioChangeType;
+    playgroundId: number | null;
+    label: string | null;
+  }>;
+  newIsochrones: FeatureCollection<
+    Polygon | MultiPolygon,
+    ScenarioIsochroneProperties
+  > | null;
+}
+
+export interface RecommendationWeights {
+  deltaPop: number;
+  deltaTime: number;
+  equity: number;
+}
+
+export interface RecommendationsRequest {
+  count?: number;
+  weights?: Partial<RecommendationWeights>;
+}
+
+export interface Recommendation {
+  id: number;
+  lon: number;
+  lat: number;
+  deltaPop: number;
+  deltaChild: number;
+  deltaTime: number;
+  equity: number;
+  score: number;
+  explanation: string;
+  distanceToNearestExistingPlaygroundM: number | null;
+}
+
+export interface RecommendationsResponse {
+  meta: {
+    count: number;
+    weights: RecommendationWeights;
+  };
+  recommendations: Recommendation[];
+  warning: string;
+}
+
+async function postJson<T>(url: string, payload: unknown): Promise<T> {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    let message = `Заявката неуспешна (${response.status}): ${url}`;
+    try {
+      const body = (await response.json()) as { error?: string; message?: string };
+      if (body?.message) {
+        message = body.message;
+      }
+    } catch {
+      // keep generic message when the response has no JSON body
+    }
+    throw new Error(message);
+  }
+  return (await response.json()) as T;
+}
+
+export function simulateScenario(
+  request: ScenarioSimulationRequest,
+): Promise<ScenarioSimulationResponse> {
+  return postJson<ScenarioSimulationResponse>("/api/scenarios/simulate", request);
+}
+
+export function fetchRecommendations(
+  request: RecommendationsRequest,
+): Promise<RecommendationsResponse> {
+  return postJson<RecommendationsResponse>("/api/recommendations", request);
 }

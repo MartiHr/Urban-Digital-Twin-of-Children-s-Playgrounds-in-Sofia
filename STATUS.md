@@ -6,19 +6,24 @@
 
 ## Current snapshot
 
-- **Stage:** Stage 3 (API + frontend) **complete**; **Stage 4 (scenarios + recommendations) in progress** — scenarios API (`POST /api/scenarios/simulate`) and recommendations API (`POST /api/recommendations`) implemented and verified; frontend scenario/recommendation UI pending. Frontend map now has an OSM basemap and selectable districts with a district KPI panel. Stages 1–2 complete. QGIS manual load check pending.
+- **Stage:** Stages 1–4 **complete** — Stage 4 now includes the scenarios API, recommendations API, and the full frontend scenario/recommendation UI (Baseline | Scenario tables, add/remove/close controls, recommendation list + apply, isochrone/add/affected overlays). Stage 5 (integration, tests, performance) is next. QGIS manual load check pending.
 - **Live DB state:** populated baseline (run `docker compose run --rm etl python -m etl.pipeline verify` → OK).
-- **Latest commit:** Stage 4 — recommendations API and map improvements (see `git log -1 --oneline`).
+- **Latest commit:** Stage 4 — frontend scenario and recommendation UI (see `git log -1 --oneline`).
 - **Runnable now:** `docker compose up -d --build api` → http://localhost:8080 (UI, Swagger, REST API, OGC API); `python3 scripts/check_api.py` smoke-checks everything. ETL pipeline and tests work as before.
 
 ## Done
 
-### Stage 4 — scenarios + recommendations (in progress)
+### Stage 4 — scenarios + recommendations (complete)
 - [x] OpenAPI contract extended with scenario/recommendation endpoints and schemas (`docs/openapi.yaml` v1.1.0; `POST /api/scenarios/simulate` includes a 502 Valhalla failure response).
 - [x] Scenarios API implemented (`POST /api/scenarios/simulate`): validation (400/404), Valhalla `/isochrone` client for `add` (pedestrian 4.5 km/h, 5/10/15 min), SQL scenario access + KPI/diff queries over `access`/`pop_cell`, `RestEndpoints.BuildKpiResponseAsync` reused for baseline KPIs.
 - [x] Recommendations API implemented (`api/RecommendationsEndpoints.cs`, `POST /api/recommendations`): greedy selection to N (default 5, max 20) over precomputed `candidate_access`; ΔPop/ΔChild = baseline-unserved-within-10 cells covered by the candidate within 10 min; ΔTime = population-weighted mean of (15 − candidate minutes); Equity = 1 − district 10-min baseline share; min-max normalization per greedy iteration, weights normalized (default 0.5/0.2/0.3, user-adjustable); Bulgarian explanation with real numbers + "not field-checked" warning; deterministic, no Valhalla. Default result: 5 recommendations `[208, 16, 183, 235, 37]`; best ΔPop 6528.3 residents / 981 children (district Витоша); custom weights reorder the ranking.
 - [x] Frontend map improved (`frontend/src/App.tsx`, `frontend/src/styles.css`): OSM raster basemap with attribution control, reduced district fill opacity, click on district or district-table row selects the district (highlight outline, fit bounds, `DistrictPanel` with population/children and 5/10/15-min KPI), playground clicks take precedence over district clicks. Verified in headless Chromium (tile requests 200, panel opens, map click selects district, no console errors).
-- [x] Verification: `scripts/check_api.py` extended (remove/close, add, invariants remove ≤ baseline and add ≥ baseline, close ≡ remove, validation, recommendations default/custom/determinism/validation, Swagger paths, OSM basemap string in built JS); manual checks confirmed remove playground 1831 loses exactly its criticality10 (6157.6) and add in Младост gains 2867.7 residents / 430.9 children (share 0.8211 → 0.8505).
+- [x] Frontend scenario/recommendation UI implemented (`frontend/src/App.tsx`, `frontend/src/api.ts`, `frontend/src/styles.css`):
+  - [x] Scenario controls: “Добави площадка” (map-click add mode with crosshair and guarded layer clicks), “Затвори временно”/“Премахни” in the playground panel, change list with per-item removal, “Изчисти”, retry on error, automatic re-simulation with stale-response guarding; baseline KPIs never overwritten.
+  - [x] Baseline | Scenario comparison: city table per 5/10/15 min (baseline share, scenario share + Δ pp, Δ residents, Δ children) and affected-district table (10-min baseline → scenario share, Δ residents at 5/10/15); signed values colored green/red.
+  - [x] Map overlays: new 5/10/15-min isochrones (fill + line, blue palette), green add markers, red rings on removed/closed playgrounds, purple recommendation points.
+  - [x] Recommendations panel: count (3/5/10) and weight inputs (ΔPop/ΔTime/Equity), ranked list with score, Δ residents/children/time/equity, explanation, “Приложи в сценария” (disabled once applied), “not field-checked” warning; applying flies to the candidate and adds it to the scenario.
+- [x] Verification: `scripts/check_api.py` extended (remove/close, add, invariants remove ≤ baseline and add ≥ baseline, close ≡ remove, validation, recommendations default/custom/determinism/validation, Swagger paths, OSM basemap + recommendations + scenario UI strings in built JS); manual checks confirmed remove playground 1831 loses exactly its criticality10 (6157.6) and add in Младост gains 2867.7 residents / 430.9 children (share 0.8211 → 0.8505). Headless Chromium end-to-end: recommendation list (5), apply → +6,528 residents / +981 children at 10 min and “Приложено”, clear, map-click add → +213 residents at 10 min, close playground 1408 → −61.9 at 5 min, remove change → controls restored, no console errors.
 
 ### Stage 1 — infrastructure and data (commit `b066742`)
 - [x] Docker Compose: `db` (PostGIS 17-3.5), `valhalla` (3.5.1), one-shot `etl` profile; named volumes `pgdata`, `valhalla_tiles`.
@@ -63,17 +68,17 @@
 
 ## In progress
 
-- **Stage 4 — scenarios + recommendations APIs** implemented (`api/ScenariosEndpoints.cs`, `api/RecommendationsEndpoints.cs`) and covered by `scripts/check_api.py`; next up is the frontend scenario/recommendation UI (controls, Baseline | Scenario table, recommendation list + apply, new isochrone rendering).
+- **Stage 5 — integration, tests, performance** not started yet. Stage 4 is complete (APIs + UI + smoke checks); remaining cross-cutting items are QGIS manual OGC verification and Stage 5 measurements (xUnit, timings, reproducibility, clean-copy start).
 
-## Next — Stage 4 (scenarios + recommendations)
+## Stage 4 checklist (scenarios + recommendations)
 
 Goal: end-to-end demo scenario (add/remove/close + Baseline | Scenario + justified recommendations).
 
 1. [x] Extend `docs/openapi.yaml` with scenario/recommendation endpoints and schemas (contract only; API implementation lands in Stage 4).
 2. [x] API scenarios module: `POST /api/scenarios/simulate` (`api/ScenariosEndpoints.cs`; `remove`/`close` recomputed in SQL over `access`, no Valhalla; `add` calls Valhalla `/isochrone`, transforms to EPSG:32635 and finds covered cell centroids via `ST_Contains`); returns baseline + scenario KPIs (city + 24 districts, 5/10/15), per-scope threshold diffs (lost/gained pop + children), echoed changes and new isochrone GeoJSON (CRS84) for adds; 400/404/502 validation. Scenario persistence not implemented (optional).
 3. [x] API recommendations module (`api/RecommendationsEndpoints.cs`): candidate ranking over `candidate_access` (ΔPop, ΔTime, Equity; normalized weighted sum, defaults 0.5/0.2/0.3, user-adjustable), greedy selection to N (default 5, max 20), explanation text with real numbers + "not field-checked" warning; deterministic; covered by `scripts/check_api.py`.
-4. [ ] Frontend: scenario controls (add point / remove / close), Baseline | Scenario KPI comparison (city + districts), recommendation list + apply, new isochrone rendering, invalid/scenario states (never overwrite baseline). Map improvements done (OSM basemap + district selection/KPI panel).
-5. [ ] Verify scenario invariants (remove/close does not increase coverage; add does not decrease; remove+restore = baseline), update `STATUS.md`, `AGENTS.md`, `README.md`; commit.
+4. [x] Frontend: scenario controls (add point / remove / close), Baseline | Scenario KPI comparison (city + districts), recommendation list + apply, new isochrone rendering, invalid/scenario states (never overwrite baseline). Map improvements done (OSM basemap + district selection/KPI panel).
+5. [x] Verify scenario invariants (remove/close does not increase coverage; add does not decrease; remove+restore = baseline) via `scripts/check_api.py`; update `STATUS.md`, `AGENTS.md`, `README.md`; commit.
 
 ### Later stages (see `AGENTS.md` for details)
 - **Stage 5:** integration, xUnit + pytest, performance/reproducibility measurements, clean-copy start check.
@@ -88,7 +93,7 @@ Goal: end-to-end demo scenario (add/remove/close + Baseline | Scenario + justifi
 - **WorldPop district mismatch vs NSI:** documented in `docs/baseline_report.md`; optional improvement is calibrating cells to NSI district totals (not done; baseline keeps original WorldPop estimate). District KPIs are indicative.
 - **Playground OSM cross-check** (audit follow-up, optional): not done yet; OSM `leisure=playground` not compared.
 - **Candidate locations** are analytical only and need a field check; candidate selection currently caps at 250 and rejects unsuitable OSM land use.
-- **Scenarios:** `remove` and `close` are analytically identical (both deactivate a playground; no reopening); `add` requires Valhalla (502 if `/isochrone` fails); scenarios are not persisted yet; measured locally: remove ~1.6 s, add ~2.4 s.
+- **Scenarios:** `remove` and `close` are analytically identical (both deactivate a playground; no reopening); `add` requires Valhalla (502 if `/isochrone` fails); scenarios are not persisted yet; measured locally: remove ~1.6 s, add ~2.4 s. The UI re-simulates automatically on every change (one request per change; add mode adds one point at a time).
 - **Recommendations:** default request (5 picks) ~1.4 s; `score` is min-max normalized within each greedy iteration, so scores are not comparable across iterations; district "before → after" coverage in the explanation is computed per candidate against the baseline (ignores earlier picks); only `distanceToNearestExistingPlaygroundM` may be null if candidate has no nearby-playground attribute.
 - **OSM basemap:** frontend loads tiles from `tile.openstreetmap.org` (attribution shown via MapLibre in bottom-right and in the footer); acceptable for low-volume university demo use; without internet the basemap tiles do not load but districts/playgrounds/underserved cells still render.
 - **Valhalla config:** do not pass `--mjolnir-logging-type stdout` in `valhalla/entrypoint.sh`; it fails. Tiles rebuild marker is `/tiles/.tiles_built`.

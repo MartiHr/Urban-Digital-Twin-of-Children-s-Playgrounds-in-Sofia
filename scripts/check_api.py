@@ -241,6 +241,8 @@ def main():
     script_body, _ = fetch(script.group(1))
     fetch(stylesheet.group(1))
     assert b"tile.openstreetmap.org" in script_body
+    assert b"/api/recommendations" in script_body
+    assert "Сценарий (what-if)".encode() in script_body
     swagger = fetch_json("/swagger/v1/swagger.json")
     assert "/api/kpi" in swagger["paths"]
     assert "/api/scenarios/simulate" in swagger["paths"]
