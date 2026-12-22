@@ -54,7 +54,7 @@
   - [x] Interactive map with districts and playgrounds loaded from OGC API (`playgrounds` paginated, `districts`); OSM raster basemap (attribution "© OpenStreetMap contributors") + selectable districts with KPI panel (added in Stage 4, see above).
   - [x] Selected-playground panel: normalized attributes, equipment, computed 5/10/15-min access populations, criticality10, nearest other playground, raw attributes (collapsible).
   - [x] Underserved-cells layer (OGC `underserved-cells`, 42,793 cells without ≤10-min access).
-  - [x] City KPI summary + district KPI table (5/10/15 min shares; sorted by 10-min share), layer toggles, Bulgarian UI, attribution footer.
+  - [x] City KPI summary + district KPI table (5/10/15 min shares; sorted by 10-min share), layer toggles (now exposed via the map info panel in the top-right corner), Bulgarian UI, attribution footer.
 - [x] Multi-stage `api/Dockerfile` (Node 22 Alpine frontend build → .NET SDK 10.0 publish → ASP.NET runtime 10.0 with embedded `wwwroot`); root `.dockerignore` keeps build context tiny.
 - [x] `docker-compose.yml`: `api` service (port 8080, DB connection string, `VALHALLA_URL`, depends_on `db` healthy, restart unless-stopped).
 - [x] Build issues fixed: MapLibre v6 named exports, `MapLayerMouseEvent` and worker URL via `setWorkerUrl()` with `maplibre-gl/dist/maplibre-gl-worker.mjs?url` (self-contained worker copied untouched; Vite 6 `?worker&url` re-bundled it into a broken worker with `e is not defined`, leaving only the gray background; verified with a headless browser); Dapper `age_groups` array materialization (now `array_to_json` + parse); nullable conditional typing in KPI builder; 6-value bbox ordering.

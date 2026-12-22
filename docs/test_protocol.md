@@ -101,6 +101,9 @@ not in git). On WSL with Docker Desktop `credsStore`, the script uses a temporar
   verified: clicking a default blue playground circle, purple recommendation marker, green add
   marker or red affected-playground ring opens the corresponding card with details and actions
   (apply recommendation, remove add, open profile, close via ×), and no console errors occur.
+- **Map layer panel:** a “Слоеве” button in the top-right of the map opens a layer panel with
+  the layer descriptions and toggles (райони, детски площадки, необслужени клетки); the
+  duplicate layers section in the sidebar was removed.
 - **QGIS load (pending):** load `/ogc/collections/playgrounds/items` in QGIS and check
   pagination (`self`/`next`), `limit`, `offset`, `bbox`. HTTP-level OGC checks pass; QGIS/GDAL
   is not installed in this environment.

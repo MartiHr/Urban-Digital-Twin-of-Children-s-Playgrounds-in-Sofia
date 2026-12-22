@@ -844,6 +844,7 @@ export default function App() {
   const [showDistricts, setShowDistricts] = useState(true);
   const [showPlaygrounds, setShowPlaygrounds] = useState(true);
   const [showUnderserved, setShowUnderserved] = useState(true);
+  const [showLayerPanel, setShowLayerPanel] = useState(false);
 
   const [selectedDetail, setSelectedDetail] = useState<PlaygroundDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -1622,6 +1623,56 @@ export default function App() {
   return (
     <div className="app">
       <div ref={mapContainerRef} className="map" />
+      <div className="map-layer-controls">
+        <button
+          type="button"
+          className="map-layer-toggle"
+          onClick={() => setShowLayerPanel((value) => !value)}
+          aria-expanded={showLayerPanel}
+          aria-label="Панел за слоеве"
+        >
+          Слоеве
+        </button>
+        {showLayerPanel && (
+          <div className="map-layer-panel" role="dialog" aria-label="Слоеве">
+            <h3>Слоеве</h3>
+            <div className="toggles">
+              <label>
+                <input
+                  type="checkbox"
+                  checked={showDistricts}
+                  onChange={(event) => setShowDistricts(event.target.checked)}
+                />
+                Райони (цвят по 10-мин обхват)
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={showPlaygrounds}
+                  onChange={(event) => setShowPlaygrounds(event.target.checked)}
+                />
+                Детски площадки ({playgrounds?.features.length ?? "…"})
+              </label>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={showUnderserved}
+                  onChange={(event) => setShowUnderserved(event.target.checked)}
+                />
+                Необслужени клетки ≤10 мин ({underserved?.features.length ?? "…"})
+              </label>
+            </div>
+            <p className="hint">
+              Плътните сини точки са площадки (клик за детайли и информационна карта). Клик върху
+              район избира района и показва неговите KPI. Червените точки са 100 m клетки с
+              население без достъп до площадка за 10 минути пеша. Лилавите кръгчета са
+              препоръчани кандидати, зелените — добавени в сценария площадки, а червените
+              кръгове — засегнати площадки; клик върху тях отваря информационна карта с
+              детайли.
+            </p>
+          </div>
+        )}
+      </div>
 
       {mapCard &&
         (() => {
@@ -2052,43 +2103,6 @@ export default function App() {
           onRequest={() => void requestRecommendations()}
           onApply={applyRecommendation}
         />
-
-        <section className="panel">
-          <h2>Слоеве</h2>
-          <div className="toggles">
-            <label>
-              <input
-                type="checkbox"
-                checked={showDistricts}
-                onChange={(event) => setShowDistricts(event.target.checked)}
-              />
-              Райони (цвят по 10-мин обхват)
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={showPlaygrounds}
-                onChange={(event) => setShowPlaygrounds(event.target.checked)}
-              />
-              Детски площадки ({playgrounds?.features.length ?? "…"})
-            </label>
-            <label>
-              <input
-                type="checkbox"
-                checked={showUnderserved}
-                onChange={(event) => setShowUnderserved(event.target.checked)}
-              />
-              Необслужени клетки ≤10 мин ({underserved?.features.length ?? "…"})
-            </label>
-          </div>
-          <p className="hint">
-            Плътните сини точки са площадки (клик за детайли и информационна карта). Клик върху район избира района
-            и показва неговите KPI. Червените точки са 100 m клетки с население без достъп до
-            площадка за 10 минути пеша. Лилавите кръгчета са препоръчани кандидати, зелените —
-            добавени в сценария площадки, а червените кръгове — засегнати площадки; клик
-            върху тях отваря информационна карта с детайли.
-          </p>
-        </section>
 
         {kpi && (
           <section className="panel">
