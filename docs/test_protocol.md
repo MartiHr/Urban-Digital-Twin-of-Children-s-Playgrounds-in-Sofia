@@ -98,9 +98,9 @@ not in git). On WSL with Docker Desktop `credsStore`, the script uses a temporar
 - **Browser E2E (Stage 4):** headless Chromium (Playwright) verified OSM basemap tiles,
   district panel, scenario add (map click), close/remove, Baseline | Scenario updates,
   recommendation list/apply/clear, overlays, and no console errors. Map info cards were also
-  verified: clicking a purple recommendation marker, green add marker or red affected-playground
-  ring opens the corresponding card with actions (apply recommendation, remove add, open profile,
-  close via ×), and no console errors occur.
+  verified: clicking a default blue playground circle, purple recommendation marker, green add
+  marker or red affected-playground ring opens the corresponding card with details and actions
+  (apply recommendation, remove add, open profile, close via ×), and no console errors occur.
 - **QGIS load (pending):** load `/ogc/collections/playgrounds/items` in QGIS and check
   pagination (`self`/`next`), `limit`, `offset`, `bbox`. HTTP-level OGC checks pass; QGIS/GDAL
   is not installed in this environment.

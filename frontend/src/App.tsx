@@ -74,6 +74,7 @@ type ScenarioChange = AddScenarioChange | PlaygroundScenarioChange;
 
 type MapInfoCardState =
   | { kind: "recommendation"; id: number; lngLat: [number, number] }
+  | { kind: "playground"; playgroundId: number; lngLat: [number, number] }
   | { kind: "add"; uid: string; lngLat: [number, number] }
   | {
       kind: "affected";
@@ -1317,16 +1318,19 @@ export default function App() {
       }
       const rawId = feature.properties?.id ?? feature.id;
       const id = Number(rawId);
-      if (!Number.isFinite(id)) {
+      const geometry = feature.geometry;
+      if (!Number.isFinite(id) || geometry?.type !== "Point") {
         return;
       }
       if (
         map.queryRenderedFeatures(event.point, {
           layers: ["recommendations-layer", "scenario-adds-layer", "scenario-affected-layer"],
-        }).length === 0
+        }).length > 0
       ) {
-        setMapCard(null);
+        return;
       }
+      const [lon, lat] = geometry.coordinates as [number, number];
+      setMapCard({ kind: "playground", playgroundId: id, lngLat: [lon, lat] });
       void selectPlayground(id);
     });
     setMarkerCursor("playgrounds-layer");
@@ -1695,6 +1699,113 @@ export default function App() {
               </MapInfoCard>
             );
           }
+          if (card.kind === "playground") {
+            const feature = playgrounds?.features.find(
+              (item) => Number(item.properties?.id ?? item.id) === card.playgroundId,
+            );
+            const properties = feature?.properties;
+            const detail =
+              selectedDetail?.id === card.playgroundId ? selectedDetail : null;
+            const geometry = feature?.geometry;
+            const coordinates =
+              geometry?.type === "Point"
+                ? (geometry.coordinates as [number, number])
+                : detail
+                  ? [detail.lon, detail.lat]
+                  : null;
+            const equipment = equipmentList(
+              detail?.normalized.equipment ?? properties?.equipment ?? null,
+            );
+            const scenarioChange = scenarioChanges.find(
+              (item): item is PlaygroundScenarioChange =>
+                item.changeType !== "add" && item.playgroundId === card.playgroundId,
+            );
+            const criticality = detail?.computed.criticality10;
+            const access10 = detail?.computed.access["10"];
+            return (
+              <MapInfoCard
+                map={mapRef.current}
+                lngLat={card.lngLat}
+                onClose={() => setMapCard(null)}
+              >
+                <div className="map-info-header">
+                  <div>
+                    <span className="map-info-kicker">Площадка</span>
+                    <strong>Площадка #{card.playgroundId}</strong>
+                  </div>
+                </div>
+                <dl className="info-facts">
+                  <div>
+                    <dt>Район</dt>
+                    <dd>{properties?.districtName ?? detail?.district?.name ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>Координати</dt>
+                    <dd>
+                      {coordinates
+                        ? `${coordinates[1].toFixed(5)}, ${coordinates[0].toFixed(5)}`
+                        : "—"}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Собственик</dt>
+                    <dd>{detail?.normalized.owner ?? properties?.owner ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>Вид собственост</dt>
+                    <dd>{detail?.normalized.ownership ?? properties?.ownership ?? "—"}</dd>
+                  </div>
+                  <div>
+                    <dt>Площ</dt>
+                    <dd>
+                      {(detail?.normalized.areaM2 ?? properties?.areaM2) == null
+                        ? "—"
+                        : `${formatNumber(detail?.normalized.areaM2 ?? properties?.areaM2, 0)} m²`}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Оборудване</dt>
+                    <dd>
+                      {equipment.length > 0
+                        ? `${equipment.length} ${equipment.length === 1 ? "елемент" : "елемента"}`
+                        : "—"}
+                    </dd>
+                  </div>
+                  {(detail?.normalized.ageGroups ?? properties?.ageGroups)?.length ? (
+                    <div>
+                      <dt>Възрастови групи</dt>
+                      <dd>
+                        {(detail?.normalized.ageGroups ?? properties?.ageGroups)?.join(", ")}
+                      </dd>
+                    </div>
+                  ) : null}
+                </dl>
+                {criticality && (
+                  <p className="hint">
+                    Критичност (10 мин): <strong>{formatNumber(criticality.population)}</strong>{" "}
+                    жители и <strong>{formatNumber(criticality.children014)}</strong> деца 0–14
+                    достигат само до тази площадка.
+                    {access10 && (
+                      <>
+                        {" "}
+                        Достъп 10 мин: <strong>{formatNumber(access10.population)}</strong> жители.
+                      </>
+                    )}
+                  </p>
+                )}
+                {scenarioChange && (
+                  <p className="hint">
+                    В текущия сценарий:{" "}
+                    {scenarioChange.changeType === "close"
+                      ? "временно затворена"
+                      : "премахната"}
+                    .
+                  </p>
+                )}
+                <p className="hint">Пълният профил е в страничния панел.</p>
+              </MapInfoCard>
+            );
+          }
           if (card.kind === "add") {
             const change = scenarioChanges.find(
               (item): item is AddScenarioChange =>
@@ -1971,7 +2082,7 @@ export default function App() {
             </label>
           </div>
           <p className="hint">
-            Плътните сини точки са площадки (клик за детайли). Клик върху район избира района
+            Плътните сини точки са площадки (клик за детайли и информационна карта). Клик върху район избира района
             и показва неговите KPI. Червените точки са 100 m клетки с население без достъп до
             площадка за 10 минути пеша. Лилавите кръгчета са препоръчани кандидати, зелените —
             добавени в сценария площадки, а червените кръгове — засегнати площадки; клик
