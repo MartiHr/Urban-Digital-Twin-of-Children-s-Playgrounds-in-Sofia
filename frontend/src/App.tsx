@@ -1,4 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import * as maplibregl from "maplibre-gl";
 import type { Feature, FeatureCollection, Point } from "geojson";
 import {
@@ -64,6 +71,16 @@ type PlaygroundScenarioChange = {
 };
 
 type ScenarioChange = AddScenarioChange | PlaygroundScenarioChange;
+
+type MapInfoCardState =
+  | { kind: "recommendation"; id: number; lngLat: [number, number] }
+  | { kind: "add"; uid: string; lngLat: [number, number] }
+  | {
+      kind: "affected";
+      playgroundId: number;
+      changeType: "close" | "remove";
+      lngLat: [number, number];
+    };
 
 function toScenarioRequest(change: ScenarioChange): ScenarioChangeRequest {
   if (change.changeType === "add") {
@@ -170,6 +187,78 @@ function collectLonLat(values: unknown, out: Array<[number, number]>): void {
   for (const item of values) {
     collectLonLat(item, out);
   }
+}
+
+function MapInfoCard({
+  map,
+  lngLat,
+  onClose,
+  children,
+}: {
+  map: maplibregl.Map | null;
+  lngLat: [number, number];
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const [position, setPosition] = useState<{
+    x: number;
+    y: number;
+    below: boolean;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!map) {
+      return;
+    }
+    const update = () => {
+      const point = map.project(lngLat);
+      const container = map.getContainer();
+      const width = container.clientWidth;
+      const height = container.clientHeight;
+      const halfCard = 160;
+      const x = Math.min(
+        Math.max(point.x, halfCard + 12),
+        Math.max(halfCard + 12, width - halfCard - 12),
+      );
+      setPosition({
+        x,
+        y: Math.min(Math.max(point.y, 0), height),
+        below: point.y < 240,
+      });
+    };
+    update();
+    map.on("move", update);
+    map.on("zoom", update);
+    map.on("resize", update);
+    return () => {
+      map.off("move", update);
+      map.off("zoom", update);
+      map.off("resize", update);
+    };
+  }, [map, lngLat]);
+
+  if (!position) {
+    return null;
+  }
+
+  return (
+    <div
+      className={`map-info-card${position.below ? " below" : ""}`}
+      style={{ left: position.x, top: position.y }}
+      role="dialog"
+      aria-label="Информационна карта"
+    >
+      <button
+        type="button"
+        className="icon-button map-info-close"
+        onClick={onClose}
+        aria-label="Затвори"
+      >
+        ×
+      </button>
+      {children}
+    </div>
+  );
 }
 
 function DistrictPanel({
@@ -758,6 +847,7 @@ export default function App() {
   const [selectedDetail, setSelectedDetail] = useState<PlaygroundDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [selectedDistrict, setSelectedDistrict] = useState<string | null>(null);
+  const [mapCard, setMapCard] = useState<MapInfoCardState | null>(null);
 
   const [scenarioChanges, setScenarioChanges] = useState<ScenarioChange[]>([]);
   const [scenarioResult, setScenarioResult] = useState<ScenarioSimulationResponse | null>(null);
@@ -1197,6 +1287,26 @@ export default function App() {
       },
     });
 
+    const markerLayers = [
+      "playgrounds-layer",
+      "recommendations-layer",
+      "scenario-adds-layer",
+      "scenario-affected-layer",
+      "selected-playground-layer",
+    ];
+    const setMarkerCursor = (layerId: string) => {
+      map.on("mouseenter", layerId, () => {
+        if (!addModeRef.current) {
+          map.getCanvas().style.cursor = "pointer";
+        }
+      });
+      map.on("mouseleave", layerId, () => {
+        if (!addModeRef.current) {
+          map.getCanvas().style.cursor = "";
+        }
+      });
+    };
+
     map.on("click", "playgrounds-layer", (event: maplibregl.MapLayerMouseEvent) => {
       if (addModeRef.current) {
         return;
@@ -1207,50 +1317,94 @@ export default function App() {
       }
       const rawId = feature.properties?.id ?? feature.id;
       const id = Number(rawId);
-      if (Number.isFinite(id)) {
-        void selectPlayground(id);
+      if (!Number.isFinite(id)) {
+        return;
       }
-    });
-    map.on("mouseenter", "playgrounds-layer", () => {
-      if (!addModeRef.current) {
-        map.getCanvas().style.cursor = "pointer";
+      if (
+        map.queryRenderedFeatures(event.point, {
+          layers: ["recommendations-layer", "scenario-adds-layer", "scenario-affected-layer"],
+        }).length === 0
+      ) {
+        setMapCard(null);
       }
+      void selectPlayground(id);
     });
-    map.on("mouseleave", "playgrounds-layer", () => {
-      if (!addModeRef.current) {
-        map.getCanvas().style.cursor = "";
+    setMarkerCursor("playgrounds-layer");
+
+    map.on("click", "recommendations-layer", (event: maplibregl.MapLayerMouseEvent) => {
+      if (addModeRef.current) {
+        return;
       }
+      const feature = event.features?.[0];
+      const id = Number(feature?.properties?.id);
+      const geometry = feature?.geometry;
+      if (!Number.isFinite(id) || geometry?.type !== "Point") {
+        return;
+      }
+      const [lon, lat] = geometry.coordinates as [number, number];
+      setMapCard({ kind: "recommendation", id, lngLat: [lon, lat] });
     });
+    setMarkerCursor("recommendations-layer");
+
+    map.on("click", "scenario-adds-layer", (event: maplibregl.MapLayerMouseEvent) => {
+      if (addModeRef.current) {
+        return;
+      }
+      const feature = event.features?.[0];
+      const uid = feature?.properties?.uid;
+      const geometry = feature?.geometry;
+      if (typeof uid !== "string" || geometry?.type !== "Point") {
+        return;
+      }
+      const [lon, lat] = geometry.coordinates as [number, number];
+      setMapCard({ kind: "add", uid, lngLat: [lon, lat] });
+    });
+    setMarkerCursor("scenario-adds-layer");
+
+    map.on("click", "scenario-affected-layer", (event: maplibregl.MapLayerMouseEvent) => {
+      if (addModeRef.current) {
+        return;
+      }
+      const feature = event.features?.[0];
+      const id = Number(feature?.properties?.id);
+      const geometry = feature?.geometry;
+      if (!Number.isFinite(id) || geometry?.type !== "Point") {
+        return;
+      }
+      const changeType =
+        feature?.properties?.changeType === "remove"
+          ? ("remove" as const)
+          : ("close" as const);
+      const [lon, lat] = geometry.coordinates as [number, number];
+      setMapCard({ kind: "affected", playgroundId: id, changeType, lngLat: [lon, lat] });
+    });
+    setMarkerCursor("scenario-affected-layer");
 
     map.on("click", "districts-fill", (event: maplibregl.MapLayerMouseEvent) => {
       if (addModeRef.current) {
         return;
       }
-      if (map.queryRenderedFeatures(event.point, { layers: ["playgrounds-layer"] }).length > 0) {
+      if (map.queryRenderedFeatures(event.point, { layers: markerLayers }).length > 0) {
         return;
       }
       const name = event.features?.[0]?.properties?.name;
       if (typeof name === "string") {
         setSelectedDetail(null);
         setSelectedDistrict(name);
+        setMapCard(null);
       }
     });
-    map.on("mouseenter", "districts-fill", () => {
-      if (!addModeRef.current) {
-        map.getCanvas().style.cursor = "pointer";
-      }
-    });
-    map.on("mouseleave", "districts-fill", () => {
-      if (!addModeRef.current) {
-        map.getCanvas().style.cursor = "";
-      }
-    });
+    setMarkerCursor("districts-fill");
 
     map.on("click", (event: maplibregl.MapMouseEvent) => {
-      if (!addModeRef.current) {
+      if (addModeRef.current) {
+        setMapCard(null);
+        handleAddPoint(event.lngLat.lng, event.lngLat.lat);
         return;
       }
-      handleAddPoint(event.lngLat.lng, event.lngLat.lat);
+      if (map.queryRenderedFeatures(event.point, { layers: markerLayers }).length === 0) {
+        setMapCard(null);
+      }
     });
 
     map.fitBounds(SOFIA_BOUNDS, {
@@ -1343,7 +1497,7 @@ export default function App() {
         features.push({
           type: "Feature",
           geometry: { type: "Point", coordinates: [change.lon, change.lat] },
-          properties: { label: change.label ?? null },
+          properties: { label: change.label ?? null, uid: change.uid },
         });
       }
     }
@@ -1465,6 +1619,247 @@ export default function App() {
     <div className="app">
       <div ref={mapContainerRef} className="map" />
 
+      {mapCard &&
+        (() => {
+          const card = mapCard;
+          if (card.kind === "recommendation") {
+            const index =
+              recommendations?.recommendations.findIndex((item) => item.id === card.id) ?? -1;
+            const recommendation =
+              index >= 0 ? recommendations?.recommendations[index] ?? null : null;
+            if (!recommendation) {
+              return null;
+            }
+            const applied = appliedRecommendationIds.has(recommendation.id);
+            return (
+              <MapInfoCard
+                map={mapRef.current}
+                lngLat={card.lngLat}
+                onClose={() => setMapCard(null)}
+              >
+                <div className="map-info-header">
+                  <div>
+                    <span className="map-info-kicker">Препоръка #{index + 1}</span>
+                    <strong>Кандидат #{recommendation.id}</strong>
+                  </div>
+                  <span className="map-info-score">
+                    Оценка {recommendation.score.toFixed(3)}
+                  </span>
+                </div>
+                <dl className="info-facts">
+                  <div>
+                    <dt>Δ жители (10 мин)</dt>
+                    <dd>+{formatNumber(recommendation.deltaPop, 1)}</dd>
+                  </div>
+                  <div>
+                    <dt>Δ деца 0–14</dt>
+                    <dd>+{formatNumber(recommendation.deltaChild, 0)}</dd>
+                  </div>
+                  <div>
+                    <dt>Δ време</dt>
+                    <dd>{formatNumber(recommendation.deltaTime, 1)} мин</dd>
+                  </div>
+                  <div>
+                    <dt>Равнопоставеност</dt>
+                    <dd>{recommendation.equity.toFixed(2)}</dd>
+                  </div>
+                  <div>
+                    <dt>До най-близка площадка</dt>
+                    <dd>{formatMeters(recommendation.distanceToNearestExistingPlaygroundM)}</dd>
+                  </div>
+                  <div>
+                    <dt>Координати</dt>
+                    <dd>
+                      {recommendation.lat.toFixed(5)}, {recommendation.lon.toFixed(5)}
+                    </dd>
+                  </div>
+                </dl>
+                <p className="hint">{recommendation.explanation}</p>
+                <p className="warning">
+                  Аналитично предложение — не е проверено на терен (собственост, земя,
+                  регулации).
+                </p>
+                <div className="button-row">
+                  <button
+                    type="button"
+                    className="action-button"
+                    onClick={() => {
+                      applyRecommendation(recommendation);
+                      setMapCard(null);
+                    }}
+                    disabled={applied}
+                  >
+                    {applied ? "Приложено в сценария" : "Приложи в сценария"}
+                  </button>
+                </div>
+              </MapInfoCard>
+            );
+          }
+          if (card.kind === "add") {
+            const change = scenarioChanges.find(
+              (item): item is AddScenarioChange =>
+                item.changeType === "add" && item.uid === card.uid,
+            );
+            if (!change) {
+              return null;
+            }
+            const cityDiff10 = scenarioResult?.diffs.find(
+              (diff) => diff.scope === "city",
+            )?.thresholds["10"];
+            const cityNet10 = cityDiff10
+              ? cityDiff10.gainedPop - cityDiff10.lostPop
+              : null;
+            const scenarioShare10 = scenarioResult?.scenario.city.minutes["10"].share;
+            return (
+              <MapInfoCard
+                map={mapRef.current}
+                lngLat={card.lngLat}
+                onClose={() => setMapCard(null)}
+              >
+                <div className="map-info-header">
+                  <div>
+                    <span className="map-info-kicker">Сценарий · нова площадка</span>
+                    <strong>{change.label ?? "Ръчно добавена точка"}</strong>
+                  </div>
+                </div>
+                <dl className="info-facts">
+                  <div>
+                    <dt>Координати</dt>
+                    <dd>
+                      {change.lat.toFixed(5)}, {change.lon.toFixed(5)}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt>Тип</dt>
+                    <dd>Добавена (add)</dd>
+                  </div>
+                  {scenarioShare10 != null && (
+                    <div>
+                      <dt>Градско покритие 10 мин</dt>
+                      <dd>{formatPercent(scenarioShare10)}</dd>
+                    </div>
+                  )}
+                  {cityNet10 != null && (
+                    <div>
+                      <dt>Общо сценарий Δ жители (10 мин)</dt>
+                      <dd className={deltaClassName(cityNet10, 1)}>
+                        {formatSignedNumber(cityNet10, 1)}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+                <p className="hint">
+                  Новата площадка участва само в текущия сценарий; базовото състояние не се
+                  променя.
+                </p>
+                <div className="button-row">
+                  <button
+                    type="button"
+                    className="action-button danger"
+                    onClick={() => {
+                      removeScenarioChange(change.uid);
+                      setMapCard(null);
+                    }}
+                  >
+                    Премахни от сценария
+                  </button>
+                </div>
+              </MapInfoCard>
+            );
+          }
+          const change = scenarioChanges.find(
+            (item): item is PlaygroundScenarioChange =>
+              item.changeType !== "add" &&
+              item.playgroundId === card.playgroundId &&
+              item.changeType === card.changeType,
+          );
+          const feature = playgrounds?.features.find(
+            (item) => Number(item.properties?.id ?? item.id) === card.playgroundId,
+          );
+          const properties = feature?.properties;
+          const changeTitle =
+            card.changeType === "close" ? "Временно затворена" : "Премахната";
+          const equipmentCount = equipmentList(properties?.equipment ?? null).length;
+          return (
+            <MapInfoCard
+              map={mapRef.current}
+              lngLat={card.lngLat}
+              onClose={() => setMapCard(null)}
+            >
+              <div className="map-info-header">
+                <div>
+                  <span className="map-info-kicker">
+                    Сценарий ·{" "}
+                    {card.changeType === "close" ? "временно затваряне" : "премахване"}
+                  </span>
+                  <strong>Площадка #{card.playgroundId}</strong>
+                </div>
+              </div>
+              <dl className="info-facts">
+                <div>
+                  <dt>Район</dt>
+                  <dd>{properties?.districtName ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt>Статус в сценария</dt>
+                  <dd>{changeTitle}</dd>
+                </div>
+                <div>
+                  <dt>Собственик</dt>
+                  <dd>{properties?.owner ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt>Вид собственост</dt>
+                  <dd>{properties?.ownership ?? "—"}</dd>
+                </div>
+                <div>
+                  <dt>Площ</dt>
+                  <dd>
+                    {properties?.areaM2 == null
+                      ? "—"
+                      : `${formatNumber(properties.areaM2, 0)} m²`}
+                  </dd>
+                </div>
+                <div>
+                  <dt>Оборудване</dt>
+                  <dd>
+                    {equipmentCount > 0
+                      ? `${equipmentCount} ${equipmentCount === 1 ? "елемент" : "елемента"}`
+                      : "—"}
+                  </dd>
+                </div>
+              </dl>
+              <p className="hint">
+                Базовото състояние остава непроменено. Пълният профил е достъпен встрани.
+              </p>
+              <div className="button-row">
+                <button
+                  type="button"
+                  className="action-button"
+                  onClick={() => {
+                    void selectPlayground(card.playgroundId);
+                    setMapCard(null);
+                  }}
+                >
+                  Отвори профила
+                </button>
+                {change && (
+                  <button
+                    type="button"
+                    className="action-button danger"
+                    onClick={() => {
+                      removeScenarioChange(change.uid);
+                      setMapCard(null);
+                    }}
+                  >
+                    Махни промяната
+                  </button>
+                )}
+              </div>
+            </MapInfoCard>
+          );
+        })()}
+
       <aside className="sidebar">
         <header className="sidebar-header">
           <h1>Детски площадки в София</h1>
@@ -1578,7 +1973,9 @@ export default function App() {
           <p className="hint">
             Плътните сини точки са площадки (клик за детайли). Клик върху район избира района
             и показва неговите KPI. Червените точки са 100 m клетки с население без достъп до
-            площадка за 10 минути пеша.
+            площадка за 10 минути пеша. Лилавите кръгчета са препоръчани кандидати, зелените —
+            добавени в сценария площадки, а червените кръгове — засегнати площадки; клик
+            върху тях отваря информационна карта с детайли.
           </p>
         </section>
 

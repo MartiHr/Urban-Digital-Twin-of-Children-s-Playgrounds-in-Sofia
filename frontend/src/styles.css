@@ -511,6 +511,94 @@ details pre {
   line-height: 1.4;
 }
 
+.map-info-card {
+  position: absolute;
+  z-index: 6;
+  width: min(320px, calc(100vw - 24px));
+  transform: translate(-50%, calc(-100% - 16px));
+  background: #ffffff;
+  border: 1px solid rgba(123, 143, 163, 0.35);
+  border-radius: 12px;
+  box-shadow: 0 10px 28px rgba(20, 33, 61, 0.22);
+  padding: 12px 14px;
+  font-size: 12px;
+}
+
+.map-info-card.below {
+  transform: translate(-50%, 16px);
+}
+
+.map-info-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-right: 26px;
+  margin-bottom: 8px;
+}
+
+.map-info-kicker {
+  display: block;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #6b7a89;
+}
+
+.map-info-header strong {
+  font-size: 14px;
+  line-height: 1.25;
+}
+
+.map-info-score {
+  font-size: 11px;
+  font-weight: 600;
+  color: #5a3d8a;
+  white-space: nowrap;
+}
+
+.map-info-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 24px;
+  height: 24px;
+  font-size: 17px;
+}
+
+.info-facts {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+  margin: 0;
+}
+
+.info-facts dt {
+  font-size: 10px;
+  color: #6b7a89;
+}
+
+.info-facts dd {
+  margin: 2px 0 0;
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.map-info-card .hint {
+  margin-top: 7px;
+}
+
+.map-info-card .warning {
+  margin-top: 7px;
+  padding: 6px 8px;
+  font-size: 11px;
+}
+
+.map-info-card .button-row {
+  margin-top: 8px;
+}
+
 .attribution {
   padding: 4px 6px 10px;
   font-size: 11px;
