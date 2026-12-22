@@ -64,7 +64,7 @@ docker compose run --rm etl python etl/audit.py            # одит → docs/a
 ```bash
 docker compose up -d db valhalla
 docker compose run --rm etl python -m etl.pipeline all       # load → isochrones → access → candidates → kpis + verify
-docker compose run --rm etl python -m pytest -q etl/tests    # тестове за нормализация и НСИ референция
+docker compose run --rm etl python -m pytest -q etl/tests    # нормализация, НСИ референция и качество на данните
 ```
 
 - Отделни стъпки: `python -m etl.pipeline <load|isochrones|access|candidates|kpis|verify|all>`. `all` отнема ~3–4 минути (Valhalla изчислява 5517 изохрони за 1839 площадки + 250 кандидата).
@@ -92,6 +92,22 @@ python3 scripts/check_api.py              # димни проверки на RES
 - **Препоръки:** `POST /api/recommendations` — greedy избор до N кандидата (по подразбиране 5) върху предварително изчислените `candidate_access`; тегла по подразбиране ΔPop 0.5 / ΔTime 0.2 / Equity 0.3 (по избор на потребителя), нормализирана сума, обяснение на български с реални числа и предупреждение, че предложенията не са проверени на терен. Без Valhalla.
 - **UI за сценарии и препоръки:** панел „Сценарий (what-if)“ — добавяне на площадка с клик на картата, затваряне/премахване от панела на избрана площадка, списък на промените с възможност за махане, автоматично преизчисляване; таблица „Град: базово срещу сценарий“ (дял, Δ дял, Δ жители, Δ деца) и таблица по засегнати райони (10-мин базово → сценарий, Δ 5/10/15); новите изохрони се очертават в синьо, новите площадки са зелени, засегнатите — с червен кръг. Панел „Препоръки“ — брой и тегла, класиран списък с обяснения, бутон „Приложи в сценария“ и предупреждение за теренна проверка. Базовите KPI остават непроменени (сценарият е отделно състояние).
 - **Проверки:** `scripts/check_api.py` покрива и сценарии (remove/close, add, инварианти, валидация) и препоръки (брой, тегла, детерминираност, валидация), както и че новият UI е вграден в статичните файлове. UI потокът (препоръка → прилагане, добавяне с клик, затваряне, махане на промяна) е проверен в headless Chromium без конзолни грешки.
+
+### Етап 5 — интеграция, тестове и измервания
+
+```bash
+docker compose run --rm etl python -m pytest -q etl/tests    # 6 unit + 8 data-quality теста
+docker compose run --rm api-tests                            # 13 xUnit интеграционни теста (profile test)
+python3 scripts/check_api.py                                 # smoke / договорни проверки
+python3 scripts/bench_api.py                                 # измервания → docs/performance_report.md
+bash scripts/check_clean_copy.sh                             # стартиране от чисто копие на HEAD
+```
+
+- **ETL тестове:** `etl/tests/test_normalize.py` (6 unit) и `etl/tests/test_data_quality.py` (8 теста срещу живата база: бройки, EPSG:32635/валидност/тип на геометриите, уникалност и метаданни на площадките, `dataset_meta`, съвпадение на районните суми с `pop_cell`, НСИ диапазон, 5/10/15-мин изохрони и `access` съдържание, ≥200 m кандидати, KPI монотонност и преизчисление от `access`). Общо **14 passed**.
+- **API xUnit тестове:** нов проект `api.Tests/` + Compose сервиз `api-tests` (profile `test`, SDK образ, чака `/api/health`). Покрити са KPI/детайл/OGC/Swagger договори, инварианти на сценариите (remove не увеличава, add не намалява, close ≡ remove, дублирано remove е идемпотентно, remove+add не променя baseline, загубата при remove #1831 = criticality10, нови 5/10/15-мин изохрони при add, детерминираност без `timeStamp`, валидация), препоръки (класиране, тегла/брой, детерминираност, съвпадение на топ препоръката със сценарий add, валидация). **13 passed** за ~14 s.
+- **Производителност:** `scripts/bench_api.py` измерва 11 случая (медиана след загрявка) и пише `docs/performance_report.md`. На WSL2/Docker (22.12.2026): `/api/kpi` 15 ms, UI начално зареждане 2.5 s, remove сценарий 1.4 s, add сценарий с Valhalla 1.4 s, препоръки 1.0 s, `underserved-cells` страница 1.2 s. Целите 5 s / 10 s / 15 s са изпълнени.
+- **Чисто копие:** `scripts/check_clean_copy.sh` клонира HEAD във временна папка без `data/` и build артефакти, проверява `docker compose config`, билдва `etl` и пуска normalization тестовете, билдва и стартира `db` + `api` на алтернативни портове, проверява `/api/health`, UI HTML, Swagger, OGC landing и че свежата схема е инициализирана (0 площадки). За пълни анализи след това се пускат `fetch_data.py` и ETL (данните не са в git).
+- **Документация:** пълният протокол за тестване и ръчните проверки е в [`docs/test_protocol.md`](docs/test_protocol.md); ръчната QGIS проверка на OGC остава за потвърждение (QGIS не е наличен в средата).
 
 ## Данни и атрибуция
 
@@ -125,14 +141,19 @@ python3 scripts/check_api.py              # димни проверки на RES
 │   ├── D3_Implementation_Plan_Urban_Digital_Twin_revised.docx
 │   ├── openapi.yaml             # договор REST + OGC API – Features + сценарии/препоръки
 │   ├── audit_report.md          # одит на данните за площадките
-│   └── baseline_report.md       # базови KPI, сравнение с НСИ, кандидати
+│   ├── baseline_report.md       # базови KPI, сравнение с НСИ, кандидати
+│   ├── test_protocol.md         # тестов протокол, инварианти, ръчни проверки
+│   └── performance_report.md    # измерени времена срещу целите
 ├── data/                        # извън git: raw OSM/WorldPop, processed райони
 ├── db/init/001_schema.sql       # PostGIS схема
 ├── etl/                         # Python ETL: pipeline, load, valhalla, access, kpis, audit, tests, reference
+├── api.Tests/                   # xUnit интеграционни тестове (Compose profile test)
 ├── scripts/fetch_data.py        # изтегляне/clip на OSM, WorldPop, райони
 ├── scripts/check_api.py         # HTTP димни проверки на API/OGC/UI
+├── scripts/bench_api.py         # измерване на времената → docs/performance_report.md
+├── scripts/check_clean_copy.sh  # стартиране от чисто копие на HEAD
 ├── valhalla/entrypoint.sh       # build на tiles + стартиране на Valhalla
-├── docker-compose.yml           # db, valhalla, api, etl (profile)
+├── docker-compose.yml           # db, valhalla, api, api-tests (profile), etl (profile)
 ├── api/                         # ASP.NET Core API + Dockerfile (REST, OGC, Swagger)
 ├── frontend/                    # React + TypeScript + Vite + MapLibre
 └── README.md
@@ -143,6 +164,8 @@ python3 scripts/check_api.py              # димни проверки на RES
 - Пълен план за архитектурата и реализацията: [`docs/D3_Implementation_Plan_Urban_Digital_Twin_revised.docx`](docs/D3_Implementation_Plan_Urban_Digital_Twin_revised.docx)
 - Актуален статус на разработката: [`STATUS.md`](STATUS.md)
 - Базови резултати от ETL: [`docs/baseline_report.md`](docs/baseline_report.md)
+- Тестов протокол: [`docs/test_protocol.md`](docs/test_protocol.md)
+- Производителност: [`docs/performance_report.md`](docs/performance_report.md)
 - API договор (OpenAPI): [`docs/openapi.yaml`](docs/openapi.yaml)
 - Контекст за разработка (стек, модел на данните, методология, график): [`AGENTS.md`](AGENTS.md)
 

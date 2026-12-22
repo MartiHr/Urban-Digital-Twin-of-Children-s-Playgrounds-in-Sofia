@@ -55,6 +55,24 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  api-tests:
+    image: mcr.microsoft.com/dotnet/sdk:10.0
+    profiles: ["test"]
+    working_dir: /work
+    environment:
+      API_BASE_URL: http://api:8080
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+      DOTNET_NOLOGO: "1"
+    volumes:
+      - ./api.Tests:/tests:ro
+      - nuget_cache:/root/.nuget/packages
+    command:
+      - sh
+      - -c
+      - cp -r /tests /work/tests && dotnet test /work/tests/PlaygroundTwin.Api.Tests.csproj --nologo --verbosity minimal
+    depends_on:
+      - api
+
   etl:
     build:
       context: ./etl
@@ -75,3 +93,4 @@ services:
 volumes:
   pgdata:
   valhalla_tiles:
+  nuget_cache:

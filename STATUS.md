@@ -6,10 +6,10 @@
 
 ## Current snapshot
 
-- **Stage:** Stages 1–4 **complete** — Stage 4 now includes the scenarios API, recommendations API, and the full frontend scenario/recommendation UI (Baseline | Scenario tables, add/remove/close controls, recommendation list + apply, isochrone/add/affected overlays). Stage 5 (integration, tests, performance) is next. QGIS manual load check pending.
+- **Stage:** Stages 1–5 **complete** — Stage 5 adds ETL data-quality tests, xUnit API integration tests, performance measurements, reproducibility checks and the clean-copy start script. Stage 6 (final docs/README, demo presentation, freeze/tag) is next. QGIS manual load check pending.
 - **Live DB state:** populated baseline (run `docker compose run --rm etl python -m etl.pipeline verify` → OK).
-- **Latest commit:** Stage 4 — frontend scenario and recommendation UI (see `git log -1 --oneline`).
-- **Runnable now:** `docker compose up -d --build api` → http://localhost:8080 (UI, Swagger, REST API, OGC API); `python3 scripts/check_api.py` smoke-checks everything. ETL pipeline and tests work as before.
+- **Latest commit:** Stage 5 — tests, performance measurements and clean-copy check (see `git log -1 --oneline`).
+- **Runnable now:** `docker compose up -d --build api` → http://localhost:8080 (UI, Swagger, REST API, OGC API); `python3 scripts/check_api.py` smoke-checks everything; `docker compose run --rm api-tests` runs xUnit; `python3 scripts/bench_api.py` measures performance; `bash scripts/check_clean_copy.sh` verifies clean-copy startup.
 
 ## Done
 
@@ -66,9 +66,17 @@
 - Without 15-min access: **167,094 residents (12.4%)**, **25,104 children 0–14 (12.4%)**.
 - WorldPop total in districts is **+5.5%** vs NSI 2021, but several districts differ strongly (e.g. Витоша +127%, Кремиковци +220%, Сердика +77%; Красно село -35%, Студентски -36%). This is documented as a WorldPop spatial-model artifact; raw raster sums were verified.
 
+### Stage 5 — integration, tests, performance (complete)
+- [x] ETL data-quality tests `etl/tests/test_data_quality.py` (8 tests, live DB): counts (1839/24/73846/5517/636564/250/64408/75/4), EPSG:32635 + validity + geometry types, unique playground source IDs + source metadata, `dataset_meta` sources/licences/dates, district sums vs `pop_cell`, total vs NSI range, isochrones 5/10/15 per playground, `access` centroid containment, candidates ≥200 m, KPI scope/threshold completeness, monotonicity and cumulative city coverage recomputation. `etl/tests` total **14 passed** (3.2 s).
+- [x] API xUnit test project `api.Tests/` (net10.0; xunit 2.9.3, Microsoft.NET.Test.Sdk 18.13.0, xunit.runner.visualstudio 3.1.5) + Compose service `api-tests` (profile `test`, `mcr.microsoft.com/dotnet/sdk:10.0`, NuGet cache volume, polls `/api/health`, `API_BASE_URL=http://api:8080`). **13 passed** (~14 s): baseline KPI shape/monotonicity, playground detail/errors, OGC collections/pagination/bbox/single items, Swagger paths; scenario baseline = `/api/kpi`, statelessness, remove ≤ baseline and lost = criticality10 (#1831), close ≡ remove, duplicate remove idempotent, add ≥ baseline + 3 isochrones, add determinism (ignoring `timeStamp`), validation (400/404, >100 changes); recommendations default ranking/warning/determinism, custom count/weights, top recommendation gain matches scenario add, validation.
+- [x] Performance script `scripts/bench_api.py` → `docs/performance_report.md` (11 cases, medians): health 2 ms, `/api/kpi` 15 ms, detail 115 ms, playgrounds pages ~30 ms each, districts 31 ms, underserved-cells 1.2 s, remove scenario 1.4 s, add scenario (Valhalla) 1.4 s, recommendations 1.0 s, UI initial load chain 2.5 s; all design targets pass (UI ≤ 5 s, KPI ≤ 10 s, scenario ≤ 15 s).
+- [x] Clean-copy script `scripts/check_clean_copy.sh`: clones committed HEAD to a temp dir (no `data/`/build artifacts), checks `docker compose config`, builds `etl` and runs normalization tests, builds + starts `db` + `api` on alternate ports (`18080`/`15432`), checks `/api/health`, UI HTML, Swagger paths, OGC landing and fresh schema (`playground` count 0), then removes containers/volume.
+- [x] Test protocol documented in `docs/test_protocol.md` (test matrix, assertions, commands, manual checks, reproducibility/assumptions). Smoke check `scripts/check_api.py` rerun: ALL API CHECKS PASSED.
+- [x] Docs updated: `README.md` Stage 5 section + commands/tree, `AGENTS.md` commands/status/testing, `STATUS.md`.
+
 ## In progress
 
-- **Stage 5 — integration, tests, performance** not started yet. Stage 4 is complete (APIs + UI + smoke checks); remaining cross-cutting items are QGIS manual OGC verification and Stage 5 measurements (xUnit, timings, reproducibility, clean-copy start).
+- **Stage 6 — final docs, presentation, freeze/tag** next. Remaining cross-cutting item: QGIS manual OGC verification (QGIS/GDAL not available in WSL).
 
 ## Stage 4 checklist (scenarios + recommendations)
 
@@ -81,23 +89,22 @@ Goal: end-to-end demo scenario (add/remove/close + Baseline | Scenario + justifi
 5. [x] Verify scenario invariants (remove/close does not increase coverage; add does not decrease; remove+restore = baseline) via `scripts/check_api.py`; update `STATUS.md`, `AGENTS.md`, `README.md`; commit.
 
 ### Later stages (see `AGENTS.md` for details)
-- **Stage 5:** integration, xUnit + pytest, performance/reproducibility measurements, clean-copy start check.
 - **Stage 6:** finalize docs/README, presentation + demo, freeze and tag.
 
 ## Known issues / follow-ups
 
 - **QGIS manual OGC check** pending (QGIS/GDAL not available in the WSL environment); OGC Core/GeoJSON behavior verified over HTTP via `scripts/check_api.py`.
-- **Underserved-cells payload:** 42,793 points ≈ 11.7 MB and ~5 s per request; acceptable now, optimize in Stage 5 if needed (bbox/limit loading or reduced coordinate precision).
+- **Underserved-cells payload:** 42,793 points ≈ 11.7 MB; measured median ~1.2 s per request in `docs/performance_report.md`; UI load chain still 2.5 s (target ≤ 5 s). Optimization optional.
 - **Frontend bundle:** MapLibre makes the JS chunk ~1.16 MB pre-gzip (~320 KB gzip); build warns about chunk size; code-splitting optional later.
 - **MapLibre worker:** keep the raw `?url` import for `maplibre-gl-worker.mjs` while on MapLibre 6.x (the worker is self-contained since 6.13). Do not switch to Vite `?worker&url` without re-testing the built map in a real browser; Vite 6 re-bundling broke it silently (map rendered background only, worker errors "e is not defined").
 - **WorldPop district mismatch vs NSI:** documented in `docs/baseline_report.md`; optional improvement is calibrating cells to NSI district totals (not done; baseline keeps original WorldPop estimate). District KPIs are indicative.
 - **Playground OSM cross-check** (audit follow-up, optional): not done yet; OSM `leisure=playground` not compared.
 - **Candidate locations** are analytical only and need a field check; candidate selection currently caps at 250 and rejects unsuitable OSM land use.
-- **Scenarios:** `remove` and `close` are analytically identical (both deactivate a playground; no reopening); `add` requires Valhalla (502 if `/isochrone` fails); scenarios are not persisted yet; measured locally: remove ~1.6 s, add ~2.4 s. The UI re-simulates automatically on every change (one request per change; add mode adds one point at a time).
-- **Recommendations:** default request (5 picks) ~1.4 s; `score` is min-max normalized within each greedy iteration, so scores are not comparable across iterations; district "before → after" coverage in the explanation is computed per candidate against the baseline (ignores earlier picks); only `distanceToNearestExistingPlaygroundM` may be null if candidate has no nearby-playground attribute.
+- **Scenarios:** `remove` and `close` are analytically identical (both deactivate a playground; no reopening); `add` requires Valhalla (502 if `/isochrone` fails); scenarios are not persisted yet; measured medians: remove ~1.4 s, add ~1.4 s. The UI re-simulates automatically on every change (one request per change; add mode adds one point at a time).
+- **Recommendations:** default request (5 picks) ~1.0 s; `score` is min-max normalized within each greedy iteration, so scores are not comparable across iterations; district "before → after" coverage in the explanation is computed per candidate against the baseline (ignores earlier picks); only `distanceToNearestExistingPlaygroundM` may be null if candidate has no nearby-playground attribute.
 - **OSM basemap:** frontend loads tiles from `tile.openstreetmap.org` (attribution shown via MapLibre in bottom-right and in the footer); acceptable for low-volume university demo use; without internet the basemap tiles do not load but districts/playgrounds/underserved cells still render.
 - **Valhalla config:** do not pass `--mjolnir-logging-type stdout` in `valhalla/entrypoint.sh`; it fails. Tiles rebuild marker is `/tiles/.tiles_built`.
-- **Tests:** always run `docker compose run --rm etl python -m pytest -q etl/tests` (`python -m pytest`, not plain `pytest`); API smoke check is `python3 scripts/check_api.py`.
+- **Tests:** always run `docker compose run --rm etl python -m pytest -q etl/tests` (`python -m pytest`, not plain `pytest`); API integration tests `docker compose run --rm api-tests` (profile `test`, first run downloads NuGet packages into the `nuget_cache` volume); smoke check `python3 scripts/check_api.py`; performance `python3 scripts/bench_api.py`; clean-copy `bash scripts/check_clean_copy.sh` (clones HEAD; commit changes before running).
 - **Windows/WSL:** use native `docker` in WSL; `docs/Цифров двойник на детските площадки в София.docx` is user-owned — don't modify it (see AGENTS). If BuildKit fails resolving `node:22-alpine` with `docker-credential-desktop.exe` exec format error, pre-pull it with `docker pull node:22-alpine` (or use a `DOCKER_CONFIG` without `credsStore`).
 
 ## Quick commands
@@ -110,6 +117,9 @@ docker compose run --rm etl python scripts/fetch_data.py    # first time only
 docker compose run --rm etl python -m etl.pipeline all      # full baseline ETL (~3-4 min)
 docker compose run --rm etl python -m etl.pipeline verify
 docker compose run --rm etl python -m pytest -q etl/tests
+docker compose run --rm api-tests                            # xUnit API integration tests
+python3 scripts/bench_api.py                                 # performance report
+bash scripts/check_clean_copy.sh                             # clean-copy start check
 docker compose exec -T db psql -U twin -d twin -c "\dt"
 ```
 
@@ -119,10 +129,15 @@ docker compose exec -T db psql -U twin -d twin -c "\dt"
 - `docs/openapi.yaml` — OpenAPI contract (REST + OGC API – Features; Stage 4 scenario/recommendation endpoints/schemas).
 - `docs/audit_report.md` — Stage 1 data audit.
 - `docs/baseline_report.md` — Stage 2 KPIs, NSI comparison, candidates, assumptions.
+- `docs/test_protocol.md` — test matrix, invariants, manual checks, reproducibility notes.
+- `docs/performance_report.md` — measured timings vs design targets.
 - `api/` — ASP.NET Core API (`Program.cs`, `Contracts.cs`, `RestEndpoints.cs`, `ScenariosEndpoints.cs`, `RecommendationsEndpoints.cs`, `OgcEndpoints.cs`, `Dockerfile`).
+- `api.Tests/` — xUnit integration tests (`ApiFixture.cs`, `BaselineTests.cs`, `ScenarioInvariantTests.cs`, `RecommendationsTests.cs`, `PlaygroundTwin.Api.Tests.csproj`).
 - `frontend/` — React + TypeScript + Vite + MapLibre frontend (`src/api.ts`, `src/App.tsx`, `src/styles.css`).
-- `etl/` — ETL code (`pipeline.py` entrypoint; `common.py`, `load.py`, `valhalla.py`, `access.py`, `kpis.py`; `tests/`; `reference/`).
+- `etl/` — ETL code (`pipeline.py` entrypoint; `common.py`, `load.py`, `valhalla.py`, `access.py`, `kpis.py`; `tests/test_normalize.py`, `tests/test_data_quality.py`; `reference/`).
 - `db/init/001_schema.sql` — database schema.
 - `valhalla/entrypoint.sh` — tile build/config/server.
 - `scripts/fetch_data.py` — data download/clip.
 - `scripts/check_api.py` — HTTP smoke check for API, OGC, static UI and Swagger.
+- `scripts/bench_api.py` — performance measurements → `docs/performance_report.md`.
+- `scripts/check_clean_copy.sh` — clean-copy build/start verification from committed HEAD.
