@@ -19,6 +19,14 @@ cleanup() {
 }
 trap cleanup EXIT
 
+if [ -z "${DOCKER_CONFIG:-}" ] && [ -f "$HOME/.docker/config.json" ] &&
+  grep -q '"credsStore"' "$HOME/.docker/config.json"; then
+  export DOCKER_CONFIG="$WORK_DIR/docker-config"
+  mkdir -p "$DOCKER_CONFIG"
+  printf '{"auths":{}}\n' >"$DOCKER_CONFIG/config.json"
+  echo "Using a temporary Docker config without credsStore (public images only)."
+fi
+
 echo "Cloning committed HEAD into $WORK_DIR/repo ..."
 git clone --quiet --no-hardlinks "$REPO_ROOT" "$WORK_DIR/repo"
 cd "$WORK_DIR/repo"
