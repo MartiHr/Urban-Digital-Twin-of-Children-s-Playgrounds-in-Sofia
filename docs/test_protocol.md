@@ -84,11 +84,14 @@ UI data load 2.5 s, remove scenario 1.4 s, add scenario (Valhalla) 1.4 s, recomm
 ### Clean-copy start (`scripts/check_clean_copy.sh`)
 
 Clones committed `HEAD` to a temporary directory (no `data/`, no build artifacts), validates
-`docker compose config`, builds the `etl` image and runs normalization tests, builds and
-starts `db` + `api` from the clean copy on alternate ports (`18080`/`15432`), checks
-`/api/health`, the UI HTML, Swagger paths, OGC landing, and that the fresh database schema
-was initialized (0 playground rows), then tears the stack and volume down. Full analytics
-after a clean start require `scripts/fetch_data.py` and the ETL pipeline (data is not in git).
+`docker compose config`, builds the `etl` image and runs normalization tests (6 passed),
+builds and starts `db` + `api` from the clean copy on alternate ports (`18080`/`15432`),
+checks `/api/health`, the UI HTML, Swagger paths, OGC landing, and that the fresh database
+schema was initialized (0 playground rows), then tears the stack and volume down. Verified
+PASS on 2026-12-22 (clean clone of HEAD; UI/API/Swagger/OGC reachable, fresh schema). Full
+analytics after a clean start require `scripts/fetch_data.py` and the ETL pipeline (data is
+not in git). On WSL with Docker Desktop `credsStore`, the script uses a temporary
+`DOCKER_CONFIG` without the credential helper so public images can be pulled.
 
 ## Manual checks
 

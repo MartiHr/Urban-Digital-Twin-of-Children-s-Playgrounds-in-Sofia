@@ -15,7 +15,7 @@ cleanup() {
         docker compose -p "$PROJECT" down -v --remove-orphans >/dev/null 2>&1
     ) || true
   fi
-  rm -rf "$WORK_DIR"
+  rm -rf "$WORK_DIR" 2>/dev/null || true
 }
 trap cleanup EXIT
 
@@ -40,7 +40,7 @@ docker compose -p "$PROJECT" config -q
 echo "Building etl image and running normalization tests from clean copy ..."
 docker compose -p "$PROJECT" build etl
 docker compose -p "$PROJECT" run --rm --no-deps etl \
-  python -m pytest -q etl/tests/test_normalize.py
+  python -m pytest -q -p no:cacheprovider etl/tests/test_normalize.py
 
 echo "Building and starting db + api from clean copy (API_PORT=$API_PORT) ..."
 API_PORT="$API_PORT" DB_PORT="$DB_PORT" \
