@@ -130,6 +130,55 @@ def main():
     )
     print("scenario validation ok")
 
+    recommendations = post_json("/api/recommendations", {})
+    assert recommendations["meta"]["count"] == 5
+    assert recommendations["meta"]["weights"] == {
+        "deltaPop": 0.5,
+        "deltaTime": 0.2,
+        "equity": 0.3,
+    }
+    recs = recommendations["recommendations"]
+    assert len(recs) == 5
+    assert len({rec["id"] for rec in recs}) == 5
+    assert recommendations["warning"]
+    assert len({rec["explanation"] for rec in recs}) == 5
+    assert all(
+        rec["deltaPop"] > 0
+        and rec["deltaChild"] > 0
+        and rec["deltaTime"] >= 0
+        and 0 <= rec["equity"] <= 1
+        and 0 <= rec["score"] <= 1
+        and "не са проверени" in recommendations["warning"]
+        for rec in recs
+    )
+    assert all(
+        rec["distanceToNearestExistingPlaygroundM"] is None
+        or rec["distanceToNearestExistingPlaygroundM"] >= 200
+        for rec in recs
+    )
+    assert post_json("/api/recommendations", {"count": 5}) == recommendations
+    custom = post_json(
+        "/api/recommendations",
+        {"count": 2, "weights": {"deltaPop": 0.7, "deltaTime": 0.2, "equity": 0.1}},
+    )
+    assert len(custom["recommendations"]) == 2
+    assert custom["meta"]["weights"] == {"deltaPop": 0.7, "deltaTime": 0.2, "equity": 0.1}
+    print("recommendations ok", [rec["id"] for rec in recs])
+
+    post_json("/api/recommendations", {"count": 0}, 400)
+    post_json("/api/recommendations", {"count": 21}, 400)
+    post_json(
+        "/api/recommendations",
+        {"weights": {"deltaPop": 0, "deltaTime": 0, "equity": 0}},
+        400,
+    )
+    post_json(
+        "/api/recommendations",
+        {"weights": {"deltaPop": -1, "deltaTime": 0.2, "equity": 0.3}},
+        400,
+    )
+    print("recommendation validation ok")
+
     landing = fetch_json("/ogc")
     assert any(link["rel"] == "service-desc" for link in landing["links"])
     conformance = fetch_json("/ogc/conformance")
@@ -189,11 +238,13 @@ def main():
     script = re.search(r'src="(/assets/[^"]+\.js)"', html.decode())
     stylesheet = re.search(r'href="(/assets/[^"]+\.css)"', html.decode())
     assert script and stylesheet
-    fetch(script.group(1))
+    script_body, _ = fetch(script.group(1))
     fetch(stylesheet.group(1))
+    assert b"tile.openstreetmap.org" in script_body
     swagger = fetch_json("/swagger/v1/swagger.json")
     assert "/api/kpi" in swagger["paths"]
     assert "/api/scenarios/simulate" in swagger["paths"]
+    assert "/api/recommendations" in swagger["paths"]
     assert "/ogc/collections/{collectionId}/items" in swagger["paths"]
     print("frontend static files and swagger ok")
     print("ALL API CHECKS PASSED")

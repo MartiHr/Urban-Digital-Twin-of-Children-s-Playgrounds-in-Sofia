@@ -109,6 +109,33 @@ public sealed record ScenarioSimulationResponse(
     object? NewIsochrones
 );
 
+public sealed record RecommendationWeightsRequest(double? DeltaPop, double? DeltaTime, double? Equity);
+
+public sealed record RecommendationsRequest(int? Count, RecommendationWeightsRequest? Weights);
+
+public sealed record RecommendationWeights(double DeltaPop, double DeltaTime, double Equity);
+
+public sealed record RecommendationsMeta(int Count, RecommendationWeights Weights);
+
+public sealed record Recommendation(
+    long Id,
+    double Lon,
+    double Lat,
+    double DeltaPop,
+    double DeltaChild,
+    double DeltaTime,
+    double Equity,
+    double Score,
+    string Explanation,
+    double? DistanceToNearestExistingPlaygroundM
+);
+
+public sealed record RecommendationsResponse(
+    RecommendationsMeta Meta,
+    List<Recommendation> Recommendations,
+    string Warning
+);
+
 public static class JsonHelpers
 {
     public static JsonElement ParseRequired(string? json, string fallback = "{}")

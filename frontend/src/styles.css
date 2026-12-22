@@ -229,8 +229,16 @@ body,
   text-align: right;
 }
 
+.district-table tbody tr {
+  cursor: pointer;
+}
+
 .district-table tbody tr:hover {
   background: #f4f8fc;
+}
+
+.district-table tbody tr.selected {
+  background: #fff3d6;
 }
 
 .facts {

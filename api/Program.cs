@@ -31,7 +31,7 @@ builder.Services.AddSwaggerGen(options =>
         {
             Title = "Sofia Playground Digital Twin API",
             Version = "1.1.0",
-            Description = "REST and OGC API – Features for the Sofia playground baseline snapshot, with what-if scenario simulation.",
+            Description = "REST and OGC API – Features for the Sofia playground baseline snapshot, with what-if scenario simulation and recommendations.",
         }
     );
 });
@@ -50,6 +50,7 @@ app.UseStaticFiles();
 
 app.MapRestEndpoints();
 app.MapScenariosEndpoints();
+app.MapRecommendationsEndpoints();
 app.MapOgcEndpoints();
 
 app.Run();
