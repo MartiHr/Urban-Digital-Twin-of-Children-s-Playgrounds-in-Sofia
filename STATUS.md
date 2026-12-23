@@ -2,13 +2,13 @@
 
 > Single place for the current state of the project. Any agent or developer should read this first to know what is done, what is in progress, and what to do next.
 >
-> **Update rule:** update this file whenever a task starts/finishes or a stage changes state; keep the "Done", "In progress", "Next", and "Known issues" sections accurate. Last update: 2026-12-22.
+> **Update rule:** update this file whenever a task starts/finishes or a stage changes state; keep the "Done", "In progress", "Next", and "Known issues" sections accurate. Last update: 2026-12-23.
 
 ## Current snapshot
 
-- **Stage:** Stages 1–5 **complete** — Stage 5 adds ETL data-quality tests, xUnit API integration tests, performance measurements, reproducibility checks and the clean-copy start script. Post-Stage 5 UI enhancement: clickable map info cards for recommendation, add and affected-playground overlay circles, plus default blue playground circles. Stage 6 (final docs/README, demo presentation, freeze/tag) is next. QGIS manual load check pending.
+- **Stage:** Stages 1–6 **complete** — baseline ETL, API + frontend, scenarios + recommendations, integration tests, performance measurements, clean-copy start check, map info cards/layer panel, final documentation, demo presentation and freeze/tag (`v1.0.0`). Only the optional QGIS manual OGC load check remains pending.
 - **Live DB state:** populated baseline (run `docker compose run --rm etl python -m etl.pipeline verify` → OK).
-- **Latest commit:** Stage 5 — tests, performance measurements and clean-copy check (see `git log -1 --oneline`).
+- **Latest commit / tag:** Stage 6 — final docs, demo presentation, freeze (`v1.0.0`; see `git log -1 --oneline` and `git tag`).
 - **Runnable now:** `docker compose up -d --build api` → http://localhost:8080 (UI, Swagger, REST API, OGC API); `python3 scripts/check_api.py` smoke-checks everything; `docker compose run --rm api-tests` runs xUnit; `python3 scripts/bench_api.py` measures performance; `bash scripts/check_clean_copy.sh` verifies clean-copy startup.
 
 ## Done
@@ -75,9 +75,15 @@
 - [x] Test protocol documented in `docs/test_protocol.md` (test matrix, assertions, commands, manual checks, reproducibility/assumptions). Smoke check `scripts/check_api.py` rerun: ALL API CHECKS PASSED.
 - [x] Docs updated: `README.md` Stage 5 section + commands/tree, `AGENTS.md` commands/status/testing, `STATUS.md`.
 
+### Stage 6 — final docs, presentation, freeze (complete)
+- [x] Final documentation pass: `README.md` status/Stage 6 section, `STATUS.md`, `AGENTS.md`, `docs/test_protocol.md`.
+- [x] Demo presentation generated with `scripts/create_presentation.py` → `docs/demo_presentation.pptx` (10 slides: overview, architecture, data sources, baseline KPIs, scenarios/recommendations, tech stack/verification, demo script, limits, deliverables).
+- [x] Verification rerun before freeze: `python3 scripts/check_api.py` → ALL API CHECKS PASSED; `docker compose run --rm etl python -m pytest -q etl/tests` → 14 passed; `docker compose run --rm api-tests` → 13 passed; `python3 scripts/bench_api.py` → all targets PASS; `bash scripts/check_clean_copy.sh` → PASS.
+- [x] Code frozen and tagged `v1.0.0` (D4.1 code, D4.2 docs, D4.3 demo presentation).
+
 ## In progress
 
-- **Stage 6 — final docs, presentation, freeze/tag** next. Remaining cross-cutting item: QGIS manual OGC verification (QGIS/GDAL not available in WSL).
+- Optional cross-cutting item: QGIS manual OGC load verification (QGIS/GDAL not available in WSL); HTTP-level OGC checks pass.
 
 ## Stage 4 checklist (scenarios + recommendations)
 
@@ -90,7 +96,7 @@ Goal: end-to-end demo scenario (add/remove/close + Baseline | Scenario + justifi
 5. [x] Verify scenario invariants (remove/close does not increase coverage; add does not decrease; remove+restore = baseline) via `scripts/check_api.py`; update `STATUS.md`, `AGENTS.md`, `README.md`; commit.
 
 ### Later stages (see `AGENTS.md` for details)
-- **Stage 6:** finalize docs/README, presentation + demo, freeze and tag.
+- **Stage 6 — complete:** docs/README finalized, demo presentation in `docs/demo_presentation.pptx`, tag `v1.0.0`.
 
 ## Known issues / follow-ups
 

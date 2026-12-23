@@ -2,7 +2,7 @@
 
 Аналитичен (data-driven) дигитален двойник на детските площадки в Столична община: оценка на пешеходна достъпност, симулация на сценарии и обосновани препоръки за нови локации.
 
-> **Статус:** Етапи 1–5 са завършени — базов ETL, ASP.NET Core API (REST + OGC API – Features + Swagger), React/MapLibre frontend, сценарии, препоръки, тестове, измервания и проверка за стартиране от чисто копие. Следва Етап 6 (финална документация, презентация, замразяване/таг).
+> **Статус:** Етапи 1–6 са завършени — базов ETL, ASP.NET Core API (REST + OGC API – Features + Swagger), React/MapLibre frontend, сценарии, препоръки, тестове, измервания, проверка за стартиране от чисто копие, финална документация и демо презентация. Версията е замразена с таг `v1.0.0`.
 
 ## За проекта
 
@@ -108,6 +108,19 @@ bash scripts/check_clean_copy.sh                             # стартира�
 - **Производителност:** `scripts/bench_api.py` измерва 11 случая (медиана след загрявка) и пише `docs/performance_report.md`. На WSL2/Docker (22.12.2026): `/api/kpi` 15 ms, UI начално зареждане 2.5 s, remove сценарий 1.4 s, add сценарий с Valhalla 1.4 s, препоръки 1.0 s, `underserved-cells` страница 1.2 s. Целите 5 s / 10 s / 15 s са изпълнени.
 - **Чисто копие:** `scripts/check_clean_copy.sh` клонира HEAD във временна папка без `data/` и build артефакти, проверява `docker compose config`, билдва `etl` и пуска normalization тестовете, билдва и стартира `db` + `api` на алтернативни портове, проверява `/api/health`, UI HTML, Swagger, OGC landing и че свежата схема е инициализирана (0 площадки). За пълни анализи след това се пускат `fetch_data.py` и ETL (данните не са в git).
 - **Документация:** пълният протокол за тестване и ръчните проверки е в [`docs/test_protocol.md`](docs/test_protocol.md); ръчната QGIS проверка на OGC остава за потвърждение (QGIS не е наличен в средата).
+
+### Етап 6 — финална документация, презентация и замразяване
+
+```bash
+python3 scripts/check_api.py
+docker compose run --rm etl python -m pytest -q etl/tests
+docker compose run --rm api-tests
+python3 scripts/bench_api.py
+bash scripts/check_clean_copy.sh
+```
+
+- **Демо презентация:** [`docs/demo_presentation.pptx`](docs/demo_presentation.pptx) (генерирана чрез `scripts/create_presentation.py`).
+- **Финализиране:** README, `STATUS.md`, `AGENTS.md` и `docs/test_protocol.md` са финализирани; кодът е замразен и отбелязан с таг `v1.0.0` (D4.1 код, D4.2 документация, D4.3 демо презентация).
 
 ## Данни и атрибуция
 
